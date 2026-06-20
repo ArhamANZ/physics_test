@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aqueous Stratum | Multi-Phase SPH Fluid Simulation</title>
+    <meta name="description" content="A real-time 2D SPH physics simulation showing three density-layered, immiscible fluids inside a tilting glass cup with WebGL refraction shading.">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Simulation Canvas -->
+    <canvas id="simulation-canvas"></canvas>
+
+    <!-- GUI Layers -->
+    
+    <!-- Top-Left: Header and Legend -->
+    <div class="gui-container header-panel">
+        <div class="glass-card">
+            <h1>Aqueous Stratum</h1>
+            <p class="subtitle">Multi-Phase SPH Hydrodynamics &amp; Refraction</p>
+            
+            <div class="phase-legend">
+                <div class="phase-dot-container">
+                    <span class="phase-dot dot-gold"></span>
+                    <span>Gold (Light)</span>
+                </div>
+                <div class="phase-dot-container">
+                    <span class="phase-dot dot-teal"></span>
+                    <span>Teal (Medium)</span>
+                </div>
+                <div class="phase-dot-container">
+                    <span class="phase-dot dot-magenta"></span>
+                    <span>Magenta (Heavy)</span>
+                </div>
+            </div>
+            
+            <div class="physics-info">
+                This simulation solves the Navier-Stokes equations for 1,200 particles using **Smoothed Particle Hydrodynamics (SPH)** in real-time. 
+                Buoyant density differentials cause re-layering, while a custom phase-repulsion force creates sharp interfaces and marbled swirling.
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Physics & Render Controls -->
+    <div class="gui-container control-panel">
+        <div class="glass-card">
+            <h2>Simulation Mode</h2>
+            
+            <div class="control-group">
+                <div class="btn-group" style="width: 100%;">
+                    <button id="btn-mode-auto" class="active" style="flex-grow: 1;">Auto Timeline</button>
+                    <button id="btn-mode-manual" style="flex-grow: 1;">Manual Tilt</button>
+                </div>
+            </div>
+
+            <div id="manual-tilt-group" class="control-group" style="display: none;">
+                <div class="control-label-row">
+                    <span class="control-title">Manual Cup Tilt</span>
+                    <span id="manual-tilt-val" class="control-val">0°</span>
+                </div>
+                <input type="range" id="slider-manual-tilt" min="-75" max="75" value="0">
+            </div>
+
+            <h2>Physics Solver</h2>
+            
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Gravity (\(g\))</span>
+                    <span id="val-gravity" class="control-val">980 px/s²</span>
+                </div>
+                <input type="range" id="slider-gravity" min="0" max="2500" value="980">
+            </div>
+            
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Viscosity (\(\mu\))</span>
+                    <span id="val-viscosity" class="control-val">0.40</span>
+                </div>
+                <input type="range" id="slider-viscosity" min="0" max="150" value="40">
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Immiscibility</span>
+                    <span id="val-separation" class="control-val">15.0</span>
+                </div>
+                <input type="range" id="slider-separation" min="0" max="40" value="15">
+            </div>
+            
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Fluid Stiffness (\(k\))</span>
+                    <span id="val-stiffness" class="control-val">6000</span>
+                </div>
+                <input type="range" id="slider-stiffness" min="1000" max="12000" value="6000">
+            </div>
+
+            <h2>Visual Shading</h2>
+            
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Liquid Refraction</span>
+                    <span id="val-refract" class="control-val">0.05</span>
+                </div>
+                <input type="range" id="slider-refract" min="0" max="100" value="50">
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Glass Refraction</span>
+                    <span id="val-glass-refract" class="control-val">0.03</span>
+                </div>
+                <input type="range" id="slider-glass-refract" min="0" max="100" value="30">
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Surface Threshold</span>
+                    <span id="val-threshold" class="control-val">0.26</span>
+                </div>
+                <input type="range" id="slider-threshold" min="10" max="45" value="26">
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom: Timeline Controls -->
+    <div class="gui-container timeline-panel">
+        <div class="glass-card">
+            <div class="timeline-flex">
+                <div class="btn-group">
+                    <button id="btn-play-pause" class="primary">Pause</button>
+                    <button id="btn-reset">Reset</button>
+                </div>
+                
+                <div class="timeline-slider-container">
+                    <div class="timeline-progress-bar-container">
+                        <!-- Colored bands signifying different sequence stages -->
+                        <div class="timeline-phases">
+                            <div class="timeline-phase settle-1" title="Settle"></div>
+                            <div class="timeline-phase tilt-l" title="Tilt Left"></div>
+                            <div class="timeline-phase tilt-r" title="Tilt Right"></div>
+                            <div class="timeline-phase settling" title="Return"></div>
+                            <div class="timeline-phase settled" title="Layering"></div>
+                        </div>
+                        <input type="range" id="timeline-slider" min="0" max="1000" value="0" style="position: relative; z-index: 2;">
+                    </div>
+                    
+                    <div class="timeline-ticks">
+                        <span class="tick-label" onclick="setTimelineTime(0)">0s (Settle)</span>
+                        <span class="tick-label" onclick="setTimelineTime(1)">1s (Tilt L)</span>
+                        <span class="tick-label" onclick="setTimelineTime(3)">3s (Tilt R)</span>
+                        <span class="tick-label" onclick="setTimelineTime(5)">5s (Return)</span>
+                        <span class="tick-label" onclick="setTimelineTime(7)">7s (Layer)</span>
+                        <span class="tick-label" onclick="setTimelineTime(10)">10s (Rest)</span>
+                    </div>
+                </div>
+                
+                <div id="timeline-time-val" class="time-display">0.00s</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load scripts as ES modules -->
+    <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,403 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600&display=swap');
+
+:root {
+    --bg-color: #05050a;
+    --panel-bg: rgba(12, 12, 24, 0.65);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    
+    --color-magenta: #f40d8c;
+    --color-teal: #00cccc;
+    --color-gold: #ffb81a;
+    --color-accent: #6366f1; /* Indigo */
+    --color-accent-hover: #4f46e5;
+    
+    --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: 'Space Grotesk', monospace;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-color: var(--bg-color);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Background Canvas */
+#simulation-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    cursor: grab;
+}
+
+#simulation-canvas:active {
+    cursor: grabbing;
+}
+
+/* Glassmorphic Layout Containers */
+.gui-container {
+    position: absolute;
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.gui-container * {
+    pointer-events: auto;
+}
+
+/* Header Panel (Top-Left) */
+.header-panel {
+    top: 24px;
+    left: 24px;
+    width: 380px;
+}
+
+/* Control Panel (Right) */
+.control-panel {
+    top: 24px;
+    right: 24px;
+    width: 340px;
+    max-height: calc(100vh - 200px);
+    overflow-y: auto;
+}
+
+/* Timeline/Playback Panel (Bottom) */
+.timeline-panel {
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 700px;
+    max-width: calc(100vw - 48px);
+}
+
+/* Glassmorphic Card Style */
+.glass-card {
+    background: var(--panel-bg);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5),
+                inset 0 1px 1px 0 rgba(255, 255, 255, 0.05);
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.6),
+                inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Typography */
+h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+}
+
+.subtitle {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 16px;
+}
+
+h2 {
+    font-size: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding-bottom: 8px;
+}
+
+/* Fluid Phase Indicators */
+.phase-legend {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.phase-dot-container {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.phase-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: 0 0 10px currentColor;
+}
+
+.dot-magenta { color: var(--color-magenta); background: var(--color-magenta); }
+.dot-teal { color: var(--color-teal); background: var(--color-teal); }
+.dot-gold { color: var(--color-gold); background: var(--color-gold); }
+
+/* Buttons */
+.btn-group {
+    display: flex;
+    gap: 8px;
+}
+
+button {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.18);
+    transform: translateY(-1px);
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+button.primary {
+    background: var(--color-accent);
+    border-color: transparent;
+}
+
+button.primary:hover {
+    background: var(--color-accent-hover);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.4);
+}
+
+button.active {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: var(--color-accent);
+    color: #a5b4fc;
+}
+
+/* Custom Scrollbar for Right Panel */
+.control-panel::-webkit-scrollbar {
+    width: 6px;
+}
+.control-panel::-webkit-scrollbar-track {
+    background: transparent;
+}
+.control-panel::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+.control-panel::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Control Group / Sliders */
+.control-group {
+    margin-bottom: 20px;
+}
+
+.control-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.control-title {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.control-val {
+    font-family: var(--font-mono);
+    color: var(--color-teal);
+    font-size: 12px;
+}
+
+input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.1);
+    outline: none;
+    transition: background 0.3s;
+}
+
+input[type="range"]:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+    background: var(--color-accent);
+    transform: scale(1.25);
+    box-shadow: 0 0 10px rgba(99, 102, 241, 0.6);
+}
+
+/* Timeline Controls styling */
+.timeline-flex {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.timeline-slider-container {
+    flex-grow: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Timeline ticks and visual phases */
+.timeline-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--text-secondary);
+    padding: 0 4px;
+}
+
+.tick-label {
+    position: relative;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+
+.tick-label:hover {
+    color: var(--text-primary);
+}
+
+/* Phase Highlight Markers on Timeline */
+.timeline-progress-bar-container {
+    position: relative;
+    width: 100%;
+}
+
+.timeline-phases {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    pointer-events: none;
+    display: flex;
+    overflow: hidden;
+}
+
+.timeline-phase {
+    height: 100%;
+    opacity: 0.15;
+    transition: opacity 0.3s;
+}
+
+.timeline-phase.settle-1 { width: 10%; background: var(--color-teal); }
+.timeline-phase.tilt-l   { width: 20%; background: var(--color-magenta); }
+.timeline-phase.tilt-r   { width: 20%; background: var(--color-gold); }
+.timeline-phase.settling { width: 20%; background: var(--color-teal); }
+.timeline-phase.settled  { width: 30%; background: var(--color-accent); }
+
+/* Playhead value overlay */
+.time-display {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-primary);
+    min-width: 75px;
+    text-align: right;
+    font-weight: 500;
+}
+
+/* Info Section styling */
+.physics-info {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Media Queries for Mobile responsiveness */
+@media (max-width: 900px) {
+    body {
+        flex-direction: column;
+        overflow-y: auto;
+        height: auto;
+        padding: 16px;
+        align-items: stretch;
+    }
+    
+    #simulation-canvas {
+        position: relative;
+        height: 65vh;
+        width: 100%;
+        border-radius: 16px;
+        margin-bottom: 16px;
+    }
+    
+    .gui-container {
+        position: relative;
+        top: auto !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        transform: none !important;
+        width: 100% !important;
+        max-width: none !important;
+        max-height: none !important;
+        pointer-events: auto;
+    }
+    
+    .timeline-panel {
+        order: -1; /* timeline above controls */
+    }
+}

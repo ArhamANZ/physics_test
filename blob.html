@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Squishy Soft Body Blob Simulator</title>
+  
+  <!-- Modern Outfit Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --bg-gradient: radial-gradient(circle at center, #1e1b4b 0%, #09090b 100%);
+      --primary: #f43f5e;
+      --primary-glow: rgba(244, 63, 94, 0.4);
+      --glass-bg: rgba(15, 23, 42, 0.45);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Glassmorphic Control Panel */
+    .panel {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      width: 340px;
+      max-height: calc(100vh - 48px);
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 24px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      scrollbar-width: none;
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+    }
+
+    .panel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .panel.collapsed {
+      transform: translateX(-380px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(to right, #f43f5e, #fb7185, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .version-tag {
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 8px;
+      border-radius: 10px;
+      color: var(--text-muted);
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .control-value {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Styled Input Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      outline: none;
+      transition: background 0.3s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--primary-glow);
+      border: 2px solid var(--primary);
+      transition: transform 0.1s, background-color 0.2s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      background: var(--primary);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button.primary {
+      background: var(--primary);
+      border: none;
+      box-shadow: 0 4px 12px var(--primary-glow);
+    }
+
+    button.primary:hover {
+      background: #fb7185;
+      box-shadow: 0 6px 16px var(--primary-glow);
+    }
+
+    /* Skin selector */
+    .skin-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .skin-card {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .skin-card:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .skin-card.active {
+      background: rgba(244, 63, 94, 0.1);
+      border-color: var(--primary);
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.2);
+    }
+
+    .skin-preview {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .skin-name {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Floating UI elements */
+    .toggle-panel-btn {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      z-index: 9;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      font-size: 18px;
+      transition: all 0.2s ease;
+    }
+
+    .toggle-panel-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .instruction-card {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      z-index: 10;
+      pointer-events: none;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: opacity 0.5s ease;
+    }
+
+    .key-hint {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 8px;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    /* Info Badge in top-right */
+    .stat-badge {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      padding: 8px 16px;
+      z-index: 10;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+
+    .stat-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    /* Custom Checkbox */
+    .checkbox-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .checkbox-btn {
+      width: 36px;
+      height: 20px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      position: relative;
+      transition: background 0.3s;
+    }
+
+    .checkbox-btn::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .checkbox-container input {
+      display: none;
+    }
+
+    .checkbox-container input:checked + .checkbox-btn {
+      background: var(--primary);
+    }
+
+    .checkbox-container input:checked + .checkbox-btn::after {
+      transform: translateX(16px);
+    }
+
+    /* Hide UI controls when cursor is drawing near them */
+    .fade-out {
+      opacity: 0.15 !important;
+      pointer-events: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Stats -->
+  <div class="stat-badge">
+    <div class="stat-dot" id="fps-dot"></div>
+    <span id="fps-counter">60 FPS</span>
+  </div>
+
+  <!-- Toggle Panel Button -->
+  <div class="toggle-panel-btn" id="toggle-panel-btn">⚙️</div>
+
+  <!-- Control Panel -->
+  <div class="panel" id="control-panel">
+    <div class="panel-header">
+      <h1>Squishy Blob</h1>
+      <span class="version-tag">PHYSICS v2.0</span>
+    </div>
+
+    <!-- Skins / Themes -->
+    <div class="control-group">
+      <div class="section-title">Skin & Core</div>
+      <div class="skin-grid">
+        <div class="skin-card active" data-skin="neon">
+          <div class="skin-preview" style="background: radial-gradient(circle, #f43f5e 0%, #701a75 100%)"></div>
+          <span class="skin-name">Neon Jelly</span>
+        </div>
+        <div class="skin-card" data-skin="gold">
+          <div class="skin-preview" style="background: radial-gradient(circle, #fbbf24 0%, #78350f 100%)"></div>
+          <span class="skin-name">Gold Amber</span>
+        </div>
+        <div class="skin-card" data-skin="teal">
+          <div class="skin-preview" style="background: radial-gradient(circle, #2dd4bf 0%, #115e59 100%)"></div>
+          <span class="skin-name">Quantum Teal</span>
+        </div>
+        <div class="skin-card" data-skin="glass">
+          <div class="skin-preview" style="background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.05) 100%)"></div>
+          <span class="skin-name">Refractive Glass</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Physics Parameters -->
+    <div class="control-group">
+      <div class="section-title">Physics Solver</div>
+      
+      <!-- Gravity -->
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Environment Gravity</span>
+          <span class="control-value" id="gravity-val">300 px/s²</span>
+        </div>
+        <input type="range" id="gravity-slider" min="0" max="1000" value="300">
+      </div>
+
+      <!-- Spring Stiffness -->
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Spring Stiffness (Jiggle)</span>
+          <span class="control-value" id="stiffness-val">120</span>
+        </div>
+        <input type="range" id="stiffness-slider" min="30" max="350" value="120">
+      </div>
+
+      <!-- Damping -->
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Damping (Viscosity)</span>
+          <span class="control-value" id="damping-val">1.2</span>
+        </div>
+        <input type="range" id="damping-slider" min="0.1" max="5.0" step="0.1" value="1.2">
+      </div>
+
+      <!-- Pressure -->
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Gas Inflation (Volume)</span>
+          <span class="control-value" id="pressure-val">120</span>
+        </div>
+        <input type="range" id="pressure-slider" min="10" max="300" step="10" value="120">
+      </div>
+    </div>
+
+    <!-- Interactive Options -->
+    <div class="control-group">
+      <div class="section-title">Interactivity</div>
+
+      <!-- Breathing Toggle -->
+      <label class="checkbox-container">
+        <span>Gently Breathe when Idle</span>
+        <input type="checkbox" id="breathing-checkbox" checked>
+        <span class="checkbox-btn"></span>
+      </label>
+
+      <!-- Collision Obstacles Toggle -->
+      <label class="checkbox-container">
+        <span>Enable Chamber Obstacles</span>
+        <input type="checkbox" id="obstacles-checkbox" checked>
+        <span class="checkbox-btn"></span>
+      </label>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="control-group">
+      <div class="section-title">Actions</div>
+      <div class="btn-row">
+        <button class="primary" id="poke-btn">💥 Blast Poke</button>
+        <button id="reset-btn">🔄 Reset Blob</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Canvas -->
+  <div id="canvas-container">
+    <canvas id="blobCanvas"></canvas>
+  </div>
+
+  <!-- Instruction Overlay -->
+  <div class="instruction-card" id="instruction-card">
+    <span>👈 Drag anywhere to grab & stretch</span>
+    <div class="key-hint">Hover edge to Poke</div>
+    <span>💥 Click empty area to Shockwave</span>
+  </div>
+
+  <script>
+    // Canvas & Context Setup
+    const canvas = document.getElementById('blobCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+
+    // UI elements
+    const controlPanel = document.getElementById('control-panel');
+    const togglePanelBtn = document.getElementById('toggle-panel-btn');
+    const instructionCard = document.getElementById('instruction-card');
+
+    // Handle high DPI displays
+    let dpr = window.devicePixelRatio || 1;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.scale(dpr, dpr);
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Fade control panel when cursor is nearby to prioritize interaction space
+    document.addEventListener('mousemove', (e) => {
+      const panelRect = controlPanel.getBoundingClientRect();
+      const margin = 50;
+      if (
+        e.clientX >= panelRect.left - margin &&
+        e.clientX <= panelRect.right + margin &&
+        e.clientY >= panelRect.top - margin &&
+        e.clientY <= panelRect.bottom + margin
+      ) {
+        controlPanel.classList.remove('fade-out');
+        togglePanelBtn.classList.remove('fade-out');
+      } else {
+        // Only fade out if panel is not collapsed
+        if (!controlPanel.classList.contains('collapsed')) {
+          controlPanel.classList.add('fade-out');
+          togglePanelBtn.classList.add('fade-out');
+        }
+      }
+    });
+
+    togglePanelBtn.addEventListener('click', () => {
+      controlPanel.classList.toggle('collapsed');
+      togglePanelBtn.textContent = controlPanel.classList.contains('collapsed') ? '⚙️' : '❌';
+      controlPanel.classList.remove('fade-out');
+      togglePanelBtn.classList.remove('fade-out');
+    });
+
+    // Theme Configs
+    const skins = {
+      neon: {
+        gradientStart: '#f43f5e',
+        gradientEnd: '#6b21a8',
+        strokeColor: '#f43f5e',
+        glowColor: 'rgba(244, 63, 94, 0.4)',
+        highlightColor: 'rgba(255, 255, 255, 0.4)',
+        eyeWhite: '#f8fafc',
+        pupilColor: '#06b6d4',
+        accentColor: '#f43f5e',
+        glowStrength: 25,
+        glassy: false
+      },
+      gold: {
+        gradientStart: '#fbbf24',
+        gradientEnd: '#78350f',
+        strokeColor: '#fbbf24',
+        glowColor: 'rgba(251, 191, 36, 0.4)',
+        highlightColor: 'rgba(255, 255, 255, 0.5)',
+        eyeWhite: '#fffbeb',
+        pupilColor: '#451a03',
+        accentColor: '#d97706',
+        glowStrength: 20,
+        glassy: false
+      },
+      teal: {
+        gradientStart: '#2dd4bf',
+        gradientEnd: '#1e3a8a',
+        strokeColor: '#2dd4bf',
+        glowColor: 'rgba(45, 212, 191, 0.4)',
+        highlightColor: 'rgba(255, 255, 255, 0.45)',
+        eyeWhite: '#f0fdfa',
+        pupilColor: '#0f172a',
+        accentColor: '#0d9488',
+        glowStrength: 20,
+        glassy: false
+      },
+      glass: {
+        gradientStart: 'rgba(255, 255, 255, 0.12)',
+        gradientEnd: 'rgba(255, 255, 255, 0.02)',
+        strokeColor: 'rgba(255, 255, 255, 0.5)',
+        glowColor: 'rgba(255, 255, 255, 0.15)',
+        highlightColor: 'rgba(255, 255, 255, 0.65)',
+        eyeWhite: '#ffffff',
+        pupilColor: '#1e293b',
+        accentColor: '#ffffff',
+        glowStrength: 10,
+        glassy: true
+      }
+    };
+
+    let activeSkinName = 'neon';
+    let activeSkin = skins[activeSkinName];
+
+    // Theme selector UI handler
+    document.querySelectorAll('.skin-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.skin-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        activeSkinName = card.dataset.skin;
+        activeSkin = skins[activeSkinName];
+        
+        // Update CSS variables for UI accent syncing
+        document.documentElement.style.setProperty('--primary', activeSkin.accentColor);
+        document.documentElement.style.setProperty('--primary-glow', activeSkin.glowColor);
+      });
+    });
+
+    // ----------------------------------------------------
+    // PHYSICS SIMULATION ENGINE CLASSES
+    // ----------------------------------------------------
+
+    class Particle {
+      constructor(x, y, mass = 1.0, isFace = false) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.fx = 0;
+        this.fy = 0;
+        this.mass = mass;
+        this.isFace = isFace;
+        this.radius = isFace ? 8 : 4; // Collision radius
+      }
+
+      resetForce() {
+        this.fx = 0;
+        this.fy = 0;
+      }
+
+      applyForce(fx, fy) {
+        this.fx += fx;
+        this.fy += fy;
+      }
+
+      update(dt, globalDamping) {
+        // Integration
+        this.vx += (this.fx / this.mass) * dt;
+        this.vy += (this.fy / this.mass) * dt;
+
+        // Global velocity damping (ambient drag)
+        this.vx *= globalDamping;
+        this.vy *= globalDamping;
+
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+      }
+
+      resolveCollisions(w, h, padding, bounce, friction) {
+        // Floor
+        const floor = h - padding;
+        if (this.y > floor - this.radius) {
+          this.y = floor - this.radius;
+          this.vy = -Math.abs(this.vy) * bounce;
+          this.vx *= (1.0 - friction);
+        }
+
+        // Ceiling
+        const ceiling = padding;
+        if (this.y < ceiling + this.radius) {
+          this.y = ceiling + this.radius;
+          this.vy = Math.abs(this.vy) * bounce;
+          this.vx *= (1.0 - friction);
+        }
+
+        // Left wall
+        const leftWall = padding;
+        if (this.x < leftWall + this.radius) {
+          this.x = leftWall + this.radius;
+          this.vx = Math.abs(this.vx) * bounce;
+          this.vy *= (1.0 - friction);
+        }
+
+        // Right wall
+        const rightWall = w - padding;
+        if (this.x > rightWall - this.radius) {
+          this.x = rightWall - this.radius;
+          this.vx = -Math.abs(this.vx) * bounce;
+          this.vy *= (1.0 - friction);
+        }
+      }
+    }
+
+    class Spring {
+      constructor(p1, p2, stiffness, damping, scaleWithBreath = false) {
+        this.p1 = p1;
+        this.p2 = p2;
+        this.baseStiffness = stiffness;
+        this.stiffness = stiffness;
+        this.baseDamping = damping;
+        this.damping = damping;
+        this.scaleWithBreath = scaleWithBreath;
+        
+        // Calculate initial rest length
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        this.baseRestLength = Math.sqrt(dx * dx + dy * dy);
+        this.restLength = this.baseRestLength;
+      }
+
+      update(breathScale) {
+        // Apply breathing modulation if required
+        const currentRestLength = this.scaleWithBreath ? this.restLength * breathScale : this.restLength;
+        const dx = this.p2.x - this.p1.x;
+        const dy = this.p2.y - this.p1.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist < 0.001) return;
+
+        const ux = dx / dist;
+        const uy = dy / dist;
+
+        // Spring Force Hooke's Law: Fs = -k * (L - L0)
+        const fs = this.stiffness * (dist - currentRestLength);
+
+        // Spring Damping (relative velocity projected onto spring unit vector)
+        const rvx = this.p2.vx - this.p1.vx;
+        const rvy = this.p2.vy - this.p1.vy;
+        const vproj = rvx * ux + rvy * uy;
+        const fd = this.damping * vproj;
+
+        const totalForce = fs + fd;
+
+        // Apply equal and opposite forces
+        this.p1.applyForce(totalForce * ux, totalForce * uy);
+        this.p2.applyForce(-totalForce * ux, -totalForce * uy);
+      }
+    }
+
+    class Obstacle {
+      constructor(x, y, radius, color = 'rgba(255, 255, 255, 0.08)') {
+        this.x = x;
+        this.y = y;
+        this.radius = radius;
+        this.color = color;
+      }
+
+      resolveCollision(particle, bounce, friction) {
+        const dx = particle.x - this.x;
+        const dy = particle.y - this.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const minDist = this.radius + particle.radius;
+
+        if (dist < minDist) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+
+          // Push out of obstacle
+          particle.x = this.x + nx * minDist;
+          particle.y = this.y + ny * minDist;
+
+          // Project velocity normal component
+          const vn = particle.vx * nx + particle.vy * ny;
+
+          if (vn < 0) {
+            // Split velocity into normal and tangent components
+            const vnx = vn * nx;
+            const vny = vn * ny;
+            const vtx = particle.vx - vnx;
+            const vty = particle.vy - vny;
+
+            // Reflect normal and scale by bounce, damp tangent by friction
+            particle.vx = vtx * (1.0 - friction) - vnx * bounce;
+            particle.vy = vty * (1.0 - friction) - vny * bounce;
+          }
+        }
+      }
+
+      draw(ctx) {
+        // Glassmorphic specular lighting drawing for the peg obstacle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        
+        // Inner fill
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fill();
+
+        // Glass reflection gradient stroke
+        const grad = ctx.createLinearGradient(
+          this.x - this.radius, this.y - this.radius,
+          this.x + this.radius, this.y + this.radius
+        );
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
+        grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0.15)');
+        
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 3D Glass shine highlight
+        ctx.beginPath();
+        ctx.ellipse(
+          this.x - this.radius * 0.35, this.y - this.radius * 0.35,
+          this.radius * 0.3, this.radius * 0.15,
+          Math.PI / 4, 0, Math.PI * 2
+        );
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // ----------------------------------------------------
+    // BLOB SYSTEM SIMULATOR
+    // ----------------------------------------------------
+
+    class SoftBodyBlob {
+      constructor(cx, cy, radius, numParticles = 32) {
+        this.cx = cx;
+        this.cy = cy;
+        this.radius = radius;
+        this.numOutline = numParticles;
+
+        this.particles = [];
+        this.springs = [];
+        
+        // Settings synced from UI
+        this.gravity = 300.0;
+        this.stiffness = 120.0;
+        this.damping = 1.2;
+        this.pressureStiffness = 120.0;
+        this.enableBreathing = true;
+        this.enableObstacles = true;
+
+        // Interactive States
+        this.grabbedParticle = null;
+        this.grabSpring = null;
+        this.hoverRepelling = false;
+
+        this.time = 0;
+        this.obstacles = [];
+
+        this.initializeBlob();
+        this.initializeObstacles();
+      }
+
+      initializeBlob() {
+        this.particles = [];
+        this.springs = [];
+
+        // 1. Center anchor particle (mass = 1.5 for stability)
+        this.centerParticle = new Particle(this.cx, this.cy, 1.8);
+        this.particles.push(this.centerParticle);
+
+        // 2. Outline particles
+        const outlineTemp = [];
+        for (let i = 0; i < this.numOutline; i++) {
+          const angle = (i / this.numOutline) * Math.PI * 2;
+          const px = this.cx + Math.cos(angle) * this.radius;
+          const py = this.cy + Math.sin(angle) * this.radius;
+          const p = new Particle(px, py, 1.0);
+          this.particles.push(p);
+          outlineTemp.push(p);
+        }
+
+        // 3. Face particles inside the blob
+        // Place relative to the initial center coordinate
+        this.leftEye = new Particle(this.cx - this.radius * 0.35, this.cy - this.radius * 0.25, 0.8, true);
+        this.rightEye = new Particle(this.cx + this.radius * 0.35, this.cy - this.radius * 0.25, 0.8, true);
+        this.mouth = new Particle(this.cx, this.cy + this.radius * 0.2, 0.8, true);
+
+        this.particles.push(this.leftEye, this.rightEye, this.mouth);
+
+        // 4. Springs Setup
+
+        // structural outline springs (connect i -> i+1)
+        for (let i = 0; i < this.numOutline; i++) {
+          const nextIdx = (i + 1) % this.numOutline;
+          const s = new Spring(outlineTemp[i], outlineTemp[nextIdx], this.stiffness, this.damping, true);
+          this.springs.push(s);
+        }
+
+        // Shear / bend springs (connect i -> i+2) to preserve outline curvature
+        for (let i = 0; i < this.numOutline; i++) {
+          const nextIdx = (i + 2) % this.numOutline;
+          const s = new Spring(outlineTemp[i], outlineTemp[nextIdx], this.stiffness * 0.8, this.damping, true);
+          this.springs.push(s);
+        }
+
+        // Radial springs (connect Center -> Outline)
+        for (let i = 0; i < this.numOutline; i++) {
+          const s = new Spring(this.centerParticle, outlineTemp[i], this.stiffness * 0.7, this.damping, true);
+          this.springs.push(s);
+        }
+
+        // Face Truss Springs: stabilize face layout while letting it jiggle organically
+        const faceStiffness = this.stiffness * 0.6;
+        const faceDamping = this.damping * 1.5;
+
+        // Left eye support
+        this.springs.push(new Spring(this.centerParticle, this.leftEye, faceStiffness, faceDamping));
+        this.springs.push(new Spring(this.leftEye, outlineTemp[Math.floor(this.numOutline * 0.75)], faceStiffness * 0.5, faceDamping));
+        this.springs.push(new Spring(this.leftEye, outlineTemp[Math.floor(this.numOutline * 0.60)], faceStiffness * 0.5, faceDamping));
+
+        // Right eye support
+        this.springs.push(new Spring(this.centerParticle, this.rightEye, faceStiffness, faceDamping));
+        this.springs.push(new Spring(this.rightEye, outlineTemp[Math.floor(this.numOutline * 0.25)], faceStiffness * 0.5, faceDamping));
+        this.springs.push(new Spring(this.rightEye, outlineTemp[Math.floor(this.numOutline * 0.40)], faceStiffness * 0.5, faceDamping));
+
+        // Eye-to-eye linkage
+        this.springs.push(new Spring(this.leftEye, this.rightEye, faceStiffness, faceDamping));
+
+        // Mouth support
+        this.springs.push(new Spring(this.centerParticle, this.mouth, faceStiffness, faceDamping));
+        this.springs.push(new Spring(this.mouth, this.leftEye, faceStiffness * 0.5, faceDamping));
+        this.springs.push(new Spring(this.mouth, this.rightEye, faceStiffness * 0.5, faceDamping));
+        this.springs.push(new Spring(this.mouth, outlineTemp[Math.floor(this.numOutline * 0.50)], faceStiffness * 0.5, faceDamping));
+
+        // Compute Target Area (Baseline polygon area of the outline)
+        this.targetArea = Math.PI * this.radius * this.radius;
+      }
+
+      initializeObstacles() {
+        // Place 2 glass peg obstacles in the chamber
+        this.obstacles = [
+          new Obstacle(width * 0.3, height * 0.65, 55),
+          new Obstacle(width * 0.7, height * 0.45, 70)
+        ];
+      }
+
+      update(dt) {
+        this.time += dt;
+
+        // 1. Calculate current 2D polygon area of outer skin (Shoelace formula)
+        // Outline particles are index 1 to numOutline (since index 0 is center)
+        let area = 0;
+        const N = this.numOutline;
+        for (let i = 0; i < N; i++) {
+          const p1 = this.particles[i + 1];
+          const p2 = this.particles[((i + 1) % N) + 1];
+          area += (p1.x * p2.y) - (p2.x * p1.y);
+        }
+        area = 0.5 * Math.abs(area);
+
+        // 2. Modulate breathing
+        let breathScale = 1.0;
+        if (this.enableBreathing) {
+          const breathSpeed = 2.0;
+          const breathAmp = 0.06;
+          // Slowly breathing sine wave
+          breathScale = 1.0 + breathAmp * Math.sin(this.time * breathSpeed);
+        }
+
+        // Apply non-linear pressure model: P = kp * (TargetArea / CurrentArea - 1.0)
+        const currentTargetArea = this.targetArea * breathScale * breathScale;
+        const pressure = (currentTargetArea / Math.max(100, area) - 1.0) * this.pressureStiffness;
+
+        // Reset forces & apply gravity
+        const wallMargin = 40;
+        const subGravity = this.gravity;
+        
+        for (let i = 0; i < this.particles.length; i++) {
+          const p = this.particles[i];
+          p.resetForce();
+          // Apply gravity (downwards)
+          p.applyForce(0, subGravity * p.mass);
+        }
+
+        // 3. Accumulate Pressure Forces on Outline Segments
+        // The normal vector pointing outwards is (dy, -dx)
+        for (let i = 0; i < N; i++) {
+          const p1 = this.particles[i + 1];
+          const p2 = this.particles[((i + 1) % N) + 1];
+
+          // Edge vector
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+
+          // Outward normal scaled by segment length
+          const nx = dy;
+          const ny = -dx;
+
+          // Apply half pressure force to each endpoint particle
+          p1.applyForce(0.5 * pressure * nx, 0.5 * pressure * ny);
+          p2.applyForce(0.5 * pressure * nx, 0.5 * pressure * ny);
+        }
+
+        // 4. Accumulate Spring forces
+        for (let i = 0; i < this.springs.length; i++) {
+          this.springs[i].update(breathScale);
+        }
+
+        // 5. Accumulate Drag Grab Force
+        if (this.grabbedParticle && this.mousePos) {
+          const dx = this.mousePos.x - this.grabbedParticle.x;
+          const dy = this.mousePos.y - this.grabbedParticle.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          
+          // Dragging spring force (high stiffness)
+          const grabStiffness = 450.0;
+          const grabDamping = 10.0;
+
+          const ux = dist > 0.001 ? dx / dist : 0;
+          const uy = dist > 0.001 ? dy / dist : 0;
+
+          const fs = grabStiffness * dist;
+          // Damp relative to cursor movement (we assume cursor velocity is 0 for mouse project drag damping)
+          const fd = grabDamping * (this.grabbedParticle.vx * ux + this.grabbedParticle.vy * uy);
+
+          this.grabbedParticle.applyForce((fs - fd) * ux, (fs - fd) * uy);
+        }
+
+        // 6. Integrate Physics & Solve Collisions
+        // Small global damping prevents translation drift
+        const globalDamping = 0.985;
+
+        for (let i = 0; i < this.particles.length; i++) {
+          const p = this.particles[i];
+          
+          p.update(dt, globalDamping);
+          
+          // Wall boundaries
+          p.resolveCollisions(width, height, wallMargin, 0.45, 0.1);
+
+          // Obstacles
+          if (this.enableObstacles) {
+            for (let j = 0; j < this.obstacles.length; j++) {
+              this.obstacles[j].resolveCollision(p, 0.5, 0.08);
+            }
+          }
+        }
+      }
+
+      // Add a shockwave explosion at specific coordinates (e.g. mouse click)
+      applyShockwave(cx, cy, strength = 600, radius = 250) {
+        for (let i = 0; i < this.particles.length; i++) {
+          const p = this.particles[i];
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < radius && dist > 1) {
+            // Force strength decays quadratically
+            const intensity = strength * (1.0 - dist / radius);
+            const ux = dx / dist;
+            const uy = dy / dist;
+            p.vx += ux * intensity;
+            p.vy += uy * intensity;
+          }
+        }
+      }
+
+      // Add simple repelling poke force when mouse cursor is close to outer boundary
+      applyPokeRepulsion(mx, my, radius = 90, force = 250) {
+        for (let i = 1; i <= this.numOutline; i++) {
+          const p = this.particles[i];
+          const dx = p.x - mx;
+          const dy = p.y - my;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < radius && dist > 1) {
+            const factor = (1.0 - dist / radius);
+            const ux = dx / dist;
+            const uy = dy / dist;
+            // Push outward
+            p.applyForce(ux * force * factor, uy * force * factor);
+          }
+        }
+      }
+
+      reset(cx, cy) {
+        this.cx = cx;
+        this.cy = cy;
+        this.initializeBlob();
+        this.initializeObstacles();
+      }
+    }
+
+    // Initialize Simulator
+    const blobRadius = Math.min(width, height) * 0.18;
+    const blob = new SoftBodyBlob(width / 2, height / 2 - 40, blobRadius, 32);
+
+    // ----------------------------------------------------
+    // USER INTERACTION CONTROLLERS
+    // ----------------------------------------------------
+
+    let isMouseDown = false;
+
+    function getMouseCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      return { x, y };
+    }
+
+    // Grab closest particle on Click
+    window.addEventListener('mousedown', (e) => {
+      // Check if clicking the control panel to ignore dragging
+      if (e.target.closest('.panel') || e.target.closest('#toggle-panel-btn')) return;
+
+      isMouseDown = true;
+      const mouse = getMouseCoords(e);
+      blob.mousePos = mouse;
+
+      // Find closest particle
+      let closestPart = null;
+      let minDist = 120; // Grab radius threshold
+
+      // We can grab outline particles or the center particle
+      for (let i = 0; i < blob.particles.length; i++) {
+        const p = blob.particles[i];
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < minDist) {
+          minDist = dist;
+          closestPart = p;
+        }
+      }
+
+      if (closestPart) {
+        blob.grabbedParticle = closestPart;
+        // Apply initial tiny grab jiggle
+        closestPart.vx += (Math.random() - 0.5) * 80;
+      } else {
+        // Shockwave shock click if clicked far away
+        blob.applyShockwave(mouse.x, mouse.y, 450, 200);
+        // Create custom visual click rings
+        createClickRipple(mouse.x, mouse.y);
+      }
+      
+      // Hide instruction card after first drag
+      instructionCard.style.opacity = 0;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const mouse = getMouseCoords(e);
+      blob.mousePos = mouse;
+
+      if (!isMouseDown) {
+        // Apply edge hovering "poke" deformation force when not dragging
+        blob.applyPokeRepulsion(mouse.x, mouse.y, 100, 300);
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      isMouseDown = false;
+      blob.grabbedParticle = null;
+      blob.mousePos = null;
+    });
+
+    // Mobile touch controls support
+    window.addEventListener('touchstart', (e) => {
+      if (e.target.closest('.panel') || e.target.closest('#toggle-panel-btn')) return;
+      const touch = e.touches[0];
+      const mockEvent = {
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        target: e.target
+      };
+      
+      isMouseDown = true;
+      const mouse = getMouseCoords(mockEvent);
+      blob.mousePos = mouse;
+
+      let closestPart = null;
+      let minDist = 150;
+
+      for (let i = 0; i < blob.particles.length; i++) {
+        const p = blob.particles[i];
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < minDist) {
+          minDist = dist;
+          closestPart = p;
+        }
+      }
+
+      if (closestPart) {
+        blob.grabbedParticle = closestPart;
+      } else {
+        blob.applyShockwave(mouse.x, mouse.y, 400, 220);
+        createClickRipple(mouse.x, mouse.y);
+      }
+      
+      instructionCard.style.opacity = 0;
+    });
+
+    window.addEventListener('touchmove', (e) => {
+      if (e.target.closest('.panel') || e.target.closest('#toggle-panel-btn')) return;
+      const touch = e.touches[0];
+      const mouse = getMouseCoords({ clientX: touch.clientX, clientY: touch.clientY });
+      blob.mousePos = mouse;
+      
+      if (!isMouseDown) {
+        blob.applyPokeRepulsion(mouse.x, mouse.y, 100, 300);
+      }
+    });
+
+    window.addEventListener('touchend', () => {
+      isMouseDown = false;
+      blob.grabbedParticle = null;
+      blob.mousePos = null;
+    });
+
+    // ----------------------------------------------------
+    // SHOCKWAVE VISUAL RIPPLE GENERATOR
+    // ----------------------------------------------------
+    let ripples = [];
+    function createClickRipple(x, y) {
+      ripples.push({
+        x, y,
+        radius: 0,
+        maxRadius: 160,
+        alpha: 0.8,
+        speed: 4.5
+      });
+    }
+
+    function updateAndDrawRipples(ctx) {
+      ctx.save();
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rip = ripples[i];
+        rip.radius += rip.speed;
+        rip.alpha = 1.0 - (rip.radius / rip.maxRadius);
+        rip.speed *= 0.98;
+
+        if (rip.alpha <= 0 || rip.radius >= rip.maxRadius) {
+          ripples.splice(i, 1);
+          continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(rip.x, rip.y, rip.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${rip.alpha * 0.35})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(rip.x, rip.y, rip.radius * 0.7, 0, Math.PI * 2);
+        ctx.strokeStyle = `${activeSkin.strokeColor}${Math.floor(rip.alpha * 255).toString(16).padStart(2, '0')}`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ----------------------------------------------------
+    // SYNC UI SLIDERS WITH PHYSICS
+    // ----------------------------------------------------
+    const sliders = {
+      gravity: {
+        slider: document.getElementById('gravity-slider'),
+        valEl: document.getElementById('gravity-val'),
+        suffix: ' px/s²',
+        update: (v) => { blob.gravity = parseFloat(v); }
+      },
+      stiffness: {
+        slider: document.getElementById('stiffness-slider'),
+        valEl: document.getElementById('stiffness-val'),
+        suffix: '',
+        update: (v) => { 
+          blob.stiffness = parseFloat(v); 
+          const factor = blob.stiffness / 120.0;
+          // Update all existing springs proportionally
+          blob.springs.forEach(s => {
+            s.stiffness = s.baseStiffness * factor;
+          });
+        }
+      },
+      damping: {
+        slider: document.getElementById('damping-slider'),
+        valEl: document.getElementById('damping-val'),
+        suffix: '',
+        update: (v) => {
+          blob.damping = parseFloat(v);
+          const factor = blob.damping / 1.2;
+          // Update all existing springs proportionally
+          blob.springs.forEach(s => {
+            s.damping = s.baseDamping * factor;
+          });
+        }
+      },
+      pressure: {
+        slider: document.getElementById('pressure-slider'),
+        valEl: document.getElementById('pressure-val'),
+        suffix: '',
+        update: (v) => { blob.pressureStiffness = parseFloat(v); }
+      }
+    };
+
+    // Bind sliders
+    Object.keys(sliders).forEach(key => {
+      const item = sliders[key];
+      item.slider.addEventListener('input', (e) => {
+        const val = e.target.value;
+        item.valEl.textContent = val + item.suffix;
+        item.update(val);
+      });
+      // Initial trigger
+      item.update(item.slider.value);
+    });
+
+    // Checkboxes
+    const breathingCheck = document.getElementById('breathing-checkbox');
+    breathingCheck.addEventListener('change', (e) => {
+      blob.enableBreathing = e.target.checked;
+    });
+
+    const obstaclesCheck = document.getElementById('obstacles-checkbox');
+    obstaclesCheck.addEventListener('change', (e) => {
+      blob.enableObstacles = e.target.checked;
+    });
+
+    // Action buttons
+    document.getElementById('poke-btn').addEventListener('click', () => {
+      blob.applyShockwave(blob.centerParticle.x, blob.centerParticle.y, 650, 300);
+      createClickRipple(blob.centerParticle.x, blob.centerParticle.y);
+    });
+
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      blob.reset(width / 2, height / 2 - 40, blobRadius);
+    });
+
+
+    // ----------------------------------------------------
+    // DRAWING & RENDERING ENGINE
+    // ----------------------------------------------------
+
+    function drawFloorShadow(ctx, blob) {
+      const cp = blob.centerParticle;
+      const floorY = height - 40;
+      const distToFloor = Math.max(0, floorY - cp.y);
+
+      // Shadow size decreases and fades as altitude increases
+      const shadowFactor = 1.0 / (1.0 + distToFloor * 0.0035);
+      const shadowW = blob.radius * 2.2 * shadowFactor;
+      const shadowH = blob.radius * 0.3 * shadowFactor;
+
+      ctx.save();
+      ctx.beginPath();
+      // Position shadow on the floor relative to blob center X
+      ctx.ellipse(cp.x, floorY, shadowW, shadowH, 0, 0, Math.PI * 2);
+      
+      // Shadow Opacity based on distance
+      const shadowAlpha = 0.55 * shadowFactor;
+      
+      // Refractive glass skin handles shadow slightly differently (caustics light ring)
+      if (activeSkinName === 'glass') {
+        const shadowGrad = ctx.createRadialGradient(
+          cp.x, floorY, 0,
+          cp.x, floorY, shadowW
+        );
+        // Bright focal center (caustic lens flare)
+        shadowGrad.addColorStop(0, 'rgba(0, 240, 255, 0.15)');
+        shadowGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0.25)');
+        shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = shadowGrad;
+      } else {
+        ctx.fillStyle = `rgba(3, 7, 18, ${shadowAlpha})`;
+      }
+      
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawFace(ctx, blob) {
+      // 1. Get position of face components
+      const le = blob.leftEye;
+      const re = blob.rightEye;
+      const mo = blob.mouth;
+      const cp = blob.centerParticle;
+
+      // 2. Measure acceleration / velocity to trigger dizzy facial expression
+      const speed = Math.sqrt(cp.vx * cp.vx + cp.vy * cp.vy);
+      const isDizzy = speed > 350;
+      const isSquint = blob.grabbedParticle !== null && speed > 150;
+
+      // Draw left eye
+      drawSingleEye(ctx, le, blob.mousePos, isDizzy, isSquint);
+      // Draw right eye
+      drawSingleEye(ctx, re, blob.mousePos, isDizzy, isSquint);
+
+      // Draw mouth
+      ctx.save();
+      ctx.beginPath();
+
+      if (isDizzy) {
+        // Mouth goes 'O' shaped in panic/dizziness
+        ctx.arc(mo.x, mo.y, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fill();
+        ctx.strokeStyle = activeSkin.eyeWhite;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (isSquint) {
+        // Mouth goes straight line or grimace
+        ctx.moveTo(mo.x - 14, mo.y - 2);
+        ctx.quadraticCurveTo(mo.x, mo.y - 5, mo.x + 14, mo.y - 2);
+        ctx.strokeStyle = activeSkin.eyeWhite;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      } else {
+        // Cute smiling mouth curve
+        ctx.moveTo(mo.x - 16, mo.y - 4);
+        // Curve downwards for a happy smile
+        ctx.quadraticCurveTo(mo.x, mo.y + 10, mo.x + 16, mo.y - 4);
+        ctx.strokeStyle = activeSkin.eyeWhite;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawSingleEye(ctx, eyePart, mousePos, isDizzy, isSquint) {
+      const eyeR = 20;
+      const pupilR = 8;
+
+      ctx.save();
+      
+      if (isSquint) {
+        // Draw squint line (e.g. ^ shaped eye)
+        ctx.beginPath();
+        ctx.moveTo(eyePart.x - eyeR * 0.7, eyePart.y + 3);
+        ctx.quadraticCurveTo(eyePart.x, eyePart.y - eyeR * 0.5, eyePart.x + eyeR * 0.7, eyePart.y + 3);
+        ctx.strokeStyle = activeSkin.eyeWhite;
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      } else if (isDizzy) {
+        // Draw spiral/dizzy eyes
+        ctx.beginPath();
+        ctx.arc(eyePart.x, eyePart.y, eyeR, 0, Math.PI * 2);
+        ctx.fillStyle = activeSkin.eyeWhite;
+        ctx.fill();
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Spiral pupil
+        ctx.beginPath();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        for (let theta = 0; theta < Math.PI * 4.5; theta += 0.1) {
+          const r = (theta / (Math.PI * 4.5)) * (eyeR - 4);
+          const px = eyePart.x + Math.cos(theta + blob.time * 15) * r;
+          const py = eyePart.y + Math.sin(theta + blob.time * 15) * r;
+          if (theta === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      } else {
+        // Normal rendering - draw eye white
+        ctx.beginPath();
+        ctx.arc(eyePart.x, eyePart.y, eyeR, 0, Math.PI * 2);
+        ctx.fillStyle = activeSkin.eyeWhite;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
+        ctx.shadowBlur = 6;
+        ctx.fill();
+
+        // Calculate pupil look-at offset vector
+        let pupilOffsetX = 0;
+        let pupilOffsetY = 0;
+
+        if (mousePos) {
+          const dx = mousePos.x - eyePart.x;
+          const dy = mousePos.y - eyePart.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const maxOffset = eyeR - pupilR - 3;
+          
+          if (dist > 0.01) {
+            const factor = Math.min(maxOffset, dist * 0.08);
+            pupilOffsetX = (dx / dist) * factor;
+            pupilOffsetY = (dy / dist) * factor;
+          }
+        }
+
+        // Draw Pupil
+        ctx.beginPath();
+        ctx.arc(eyePart.x + pupilOffsetX, eyePart.y + pupilOffsetY, pupilR, 0, Math.PI * 2);
+        ctx.fillStyle = activeSkin.pupilColor;
+        ctx.fill();
+
+        // Pupil light shine dot
+        ctx.beginPath();
+        ctx.arc(eyePart.x + pupilOffsetX - 3, eyePart.y + pupilOffsetY - 3, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawBlob(ctx, blob) {
+      const N = blob.numOutline;
+      
+      // Calculate spline endpoints: start/end midpoints
+      const lastP = blob.particles[N];
+      const firstP = blob.particles[1];
+      const startX = (lastP.x + firstP.x) / 2;
+      const startY = (lastP.y + firstP.y) / 2;
+
+      ctx.save();
+      
+      // Setup glows
+      ctx.shadowColor = activeSkin.glowColor;
+      ctx.shadowBlur = activeSkin.glowStrength;
+
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+
+      // Loop over outline vertices creating quadratic curves
+      for (let i = 0; i < N; i++) {
+        const curr = blob.particles[i + 1];
+        const next = blob.particles[((i + 1) % N) + 1];
+        const midX = (curr.x + next.x) / 2;
+        const midY = (curr.y + next.y) / 2;
+        
+        ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+      }
+
+      ctx.closePath();
+
+      // Create rich specular highlights radial gradient
+      // Offset gradient center slightly top-left to mimic illumination
+      const cp = blob.centerParticle;
+      const illuminationOffsetX = -blob.radius * 0.25;
+      const illuminationOffsetY = -blob.radius * 0.25;
+      
+      const radGrad = ctx.createRadialGradient(
+        cp.x + illuminationOffsetX, cp.y + illuminationOffsetY, blob.radius * 0.1,
+        cp.x, cp.y, blob.radius * 1.3
+      );
+      radGrad.addColorStop(0, activeSkin.gradientStart);
+      radGrad.addColorStop(1, activeSkin.gradientEnd);
+
+      ctx.fillStyle = radGrad;
+      ctx.fill();
+
+      // Draw outline stroke
+      ctx.strokeStyle = activeSkin.strokeColor;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Draw secondary specular glass sheen highlights
+      ctx.beginPath();
+      // Draw light reflection curve on the top left skin
+      ctx.ellipse(
+        cp.x - blob.radius * 0.45, cp.y - blob.radius * 0.45,
+        blob.radius * 0.35, blob.radius * 0.15,
+        -Math.PI / 4, 0, Math.PI * 2
+      );
+      ctx.fillStyle = activeSkin.highlightColor;
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Draw containment chamber borders
+    function drawChamber(ctx) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(40, 40, width - 80, height - 80);
+
+      // Neon glowing floor line
+      ctx.beginPath();
+      ctx.moveTo(40, height - 40);
+      ctx.lineTo(width - 40, height - 40);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ----------------------------------------------------
+    // MAIN LOOP (60 FPS SOLVER)
+    // ----------------------------------------------------
+    let lastTime = performance.now();
+    let frameCount = 0;
+    let fps = 60;
+    let fpsTimer = 0;
+
+    function animate(currentTime) {
+      const delta = (currentTime - lastTime) / 1000;
+      lastTime = currentTime;
+
+      // Handle FPS counting
+      frameCount++;
+      fpsTimer += delta;
+      if (fpsTimer >= 1.0) {
+        fps = Math.round(frameCount / fpsTimer);
+        document.getElementById('fps-counter').textContent = `${fps} FPS`;
+        
+        // Update FPS badge dot color based on speed
+        const dot = document.getElementById('fps-dot');
+        if (fps >= 55) {
+          dot.style.background = '#10b981';
+          dot.style.boxShadow = '0 0 8px #10b981';
+        } else if (fps >= 35) {
+          dot.style.background = '#f59e0b';
+          dot.style.boxShadow = '0 0 8px #f59e0b';
+        } else {
+          dot.style.background = '#ef4444';
+          dot.style.boxShadow = '0 0 8px #ef4444';
+        }
+
+        frameCount = 0;
+        fpsTimer = 0;
+      }
+
+      // Cap dt to prevent massive jumps on background tabs
+      const dt = Math.min(delta, 0.1);
+
+      // Solve physics with sub-stepping for extreme spring stability
+      const SUBSTEPS = 8;
+      const subDt = dt / SUBSTEPS;
+      for (let step = 0; step < SUBSTEPS; step++) {
+        blob.update(subDt);
+      }
+
+      // --- RENDERING ---
+      ctx.clearRect(0, 0, width, height);
+
+      // Draw containment box
+      drawChamber(ctx);
+
+      // Draw active circular obstacles
+      if (blob.enableObstacles) {
+        blob.obstacles.forEach(obs => obs.draw(ctx));
+      }
+
+      // Draw Floor shadow
+      drawFloorShadow(ctx, blob);
+
+      // Draw core Blob skin
+      drawBlob(ctx, blob);
+
+      // Draw face (eyes look at mouse, reacts to speed)
+      drawFace(ctx, blob);
+
+      // Draw cursor grab line if active
+      if (isMouseDown && blob.grabbedParticle && blob.mousePos) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(blob.grabbedParticle.x, blob.grabbedParticle.y);
+        ctx.lineTo(blob.mousePos.x, blob.mousePos.y);
+        ctx.strokeStyle = activeSkin.strokeColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw interactive click ripples
+      updateAndDrawRipples(ctx);
+
+      requestAnimationFrame(animate);
+    }
+
+    // Kick off animation loop
+    requestAnimationFrame(animate);
+
+  </script>
+</body>
+</html>

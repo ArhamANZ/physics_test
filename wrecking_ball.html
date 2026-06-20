@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Apex Smash | Interactive Wrecking Ball Physics</title>
+  
+  <!-- Modern Outfit Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Matter.js Physics Engine -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+  <style>
+    :root {
+      /* Theme variables - will be overridden by JS theme selection */
+      --bg-gradient: radial-gradient(circle at center, #0f1026 0%, #030307 100%);
+      --bg-clear: #030307;
+      --primary: #ec4899;
+      --primary-glow: rgba(236, 72, 153, 0.4);
+      --glass-bg: rgba(15, 23, 42, 0.55);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #06b6d4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-clear);
+      background-image: var(--bg-gradient);
+      color: var(--text);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Collapsible Control Panel */
+    .panel {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      width: 360px;
+      max-height: calc(100vh - 48px);
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 24px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      scrollbar-width: none;
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+    }
+
+    .panel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .panel.collapsed {
+      transform: translateX(-400px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(to right, var(--primary), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .tag {
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 8px;
+      border-radius: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .control-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .control-value {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      outline: none;
+      transition: background 0.3s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--primary);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--primary-glow);
+      transition: transform 0.1s, background-color 0.2s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+
+    /* Toggle Button Group */
+    .btn-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .btn-group-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      font-family: 'Outfit', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    button.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 0 15px var(--primary-glow);
+    }
+
+    button.action-btn {
+      grid-column: span 2;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+      border: none;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 12px;
+      border-radius: 12px;
+      margin-top: 5px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    button.action-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 25px rgba(0, 0, 0, 0.4), 0 0 10px var(--primary-glow);
+    }
+
+    button.action-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* UI Toggle Button */
+    .menu-toggle {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      z-index: 9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      color: var(--text);
+      cursor: pointer;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .menu-toggle:hover {
+      transform: scale(1.05);
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .menu-toggle.hidden {
+      transform: scale(0);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Right side HUD Panel (Stats) */
+    .hud {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 220px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .hud-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding-bottom: 6px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .stat-label {
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.highlight {
+      color: var(--accent);
+    }
+
+    /* Destruct-o-Meter */
+    .progress-bar-container {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(to right, var(--primary), var(--accent));
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+
+    /* Start Audio Overlay Box */
+    .audio-overlay {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.7);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      padding: 12px 24px;
+      border-radius: 30px;
+      z-index: 10;
+      pointer-events: none;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+      animation: pulseGlow 2s infinite ease-in-out;
+      transition: opacity 0.5s ease;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% {
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4), 0 0 5px rgba(255, 255, 255, 0.05);
+      }
+      50% {
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(255, 255, 255, 0.2);
+        background: rgba(15, 23, 42, 0.85);
+      }
+    }
+
+    /* Theme grid container */
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .theme-btn {
+      padding: 8px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .theme-preview {
+      width: 28px;
+      height: 12px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Menu Toggle Icon (When sidebar is closed) -->
+  <div class="menu-toggle hidden" id="sidebar-open-btn">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+  </div>
+
+  <!-- Left Sidebar Panel -->
+  <div class="panel" id="settings-panel">
+    <div class="panel-header">
+      <h1>APEX SMASH</h1>
+      <button style="padding: 6px 10px; font-size: 11px; border-radius: 8px;" id="sidebar-close-btn">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+
+    <!-- Section 1: Presets -->
+    <div class="control-group">
+      <div class="section-title">Tower Presets</div>
+      <div class="btn-group-3">
+        <button class="active" onclick="selectPreset('jenga')" id="btn-preset-jenga">Jenga</button>
+        <button onclick="selectPreset('pyramid')" id="btn-preset-pyramid">Pyramid</button>
+        <button onclick="selectPreset('castle')" id="btn-preset-castle">Castle</button>
+        <button onclick="selectPreset('skyhigh')" id="btn-preset-skyhigh">Spire</button>
+        <button onclick="selectPreset('scaffold')" id="btn-preset-scaffold" style="grid-column: span 2;">Grid Scaffold</button>
+      </div>
+      <button class="action-btn" onclick="resetSimulation()">Rebuild Structure</button>
+    </div>
+
+    <!-- Section 2: Physics -->
+    <div class="control-group">
+      <div class="section-title">Physics Environment</div>
+      
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Gravity Magnitude</span>
+          <span class="control-value" id="val-gravity">9.8 m/s²</span>
+        </div>
+        <input type="range" id="slider-gravity" min="0" max="30" step="0.5" value="9.8">
+      </div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Time Scale (Slow Motion)</span>
+          <span class="control-value" id="val-timescale">1.0x</span>
+        </div>
+        <input type="range" id="slider-timescale" min="0.1" max="1.5" step="0.05" value="1.0">
+      </div>
+    </div>
+
+    <!-- Section 3: Wrecking Ball Settings -->
+    <div class="control-group">
+      <div class="section-title">Wrecking Ball Configuration</div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Ball Mass</span>
+          <span class="control-value" id="val-mass">150 kg</span>
+        </div>
+        <input type="range" id="slider-mass" min="20" max="500" step="10" value="150">
+      </div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Ball Size (Radius)</span>
+          <span class="control-value" id="val-radius">45 px</span>
+        </div>
+        <input type="range" id="slider-radius" min="25" max="70" step="1" value="45">
+      </div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Chain Length (Links)</span>
+          <span class="control-value" id="val-links">14</span>
+        </div>
+        <input type="range" id="slider-links" min="6" max="22" step="1" value="14">
+      </div>
+    </div>
+
+    <!-- Section 4: Block Properties -->
+    <div class="control-group">
+      <div class="section-title">Material Properties</div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Block Friction</span>
+          <span class="control-value" id="val-friction">0.60</span>
+        </div>
+        <input type="range" id="slider-friction" min="0" max="1" step="0.05" value="0.6">
+      </div>
+
+      <div class="control-item">
+        <div class="control-label-row">
+          <span>Block Restitution (Bounciness)</span>
+          <span class="control-value" id="val-restitution">0.05</span>
+        </div>
+        <input type="range" id="slider-restitution" min="0" max="0.9" step="0.05" value="0.05">
+      </div>
+    </div>
+
+    <!-- Section 5: Themes -->
+    <div class="control-group">
+      <div class="section-title">Visual Themes</div>
+      <div class="theme-grid">
+        <button class="theme-btn active" id="theme-cyberpunk" onclick="setTheme('cyberpunk')">
+          <div class="theme-preview" style="background: linear-gradient(to right, #ec4899, #06b6d4);"></div>
+          Neon Cyber
+        </button>
+        <button class="theme-btn" id="theme-volcano" onclick="setTheme('volcano')">
+          <div class="theme-preview" style="background: linear-gradient(to right, #ea580c, #ef4444);"></div>
+          Volcano Forge
+        </button>
+        <button class="theme-btn" id="theme-emerald" onclick="setTheme('emerald')">
+          <div class="theme-preview" style="background: linear-gradient(to right, #10b981, #0f766e);"></div>
+          Emerald Jade
+        </button>
+        <button class="theme-btn" id="theme-wooden" onclick="setTheme('wooden')">
+          <div class="theme-preview" style="background: linear-gradient(to right, #854d0e, #a16207);"></div>
+          Cabin Wood
+        </button>
+      </div>
+    </div>
+
+    <!-- Sound Toggle -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 5px;">
+      <span style="font-size: 13px; font-weight: 600;">Sound Synthesizer</span>
+      <button id="sound-toggle-btn" class="active" onclick="toggleSound()" style="padding: 6px 12px; border-radius: 8px;">Enabled</button>
+    </div>
+  </div>
+
+  <!-- Right Side Stats HUD -->
+  <div class="hud">
+    <div class="hud-title">Telemetry &amp; Stats</div>
+    <div class="stat-row">
+      <span class="stat-label">Frame Rate</span>
+      <span class="stat-value highlight" id="stat-fps">60 FPS</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Block Count</span>
+      <span class="stat-value" id="stat-blocks">0</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Max Hit Force</span>
+      <span class="stat-value highlight" id="stat-max-force">0.0</span>
+    </div>
+    <div class="stat-row" style="flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px;">
+      <span class="stat-label">Tower Destruction</span>
+      <div style="display: flex; width: 100%; justify-content: space-between; font-size: 11px;">
+        <span id="stat-destruct-percent" style="font-weight: 700; color: var(--primary);">0%</span>
+        <span id="stat-blocks-fallen" style="color: var(--text-muted);">0 / 0 fallen</span>
+      </div>
+      <div class="progress-bar-container">
+        <div class="progress-bar" id="stat-destruct-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio Prompt Banner -->
+  <div class="audio-overlay" id="audio-banner">
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent);"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+    <span>Click or swing ball to initialize sound synth!</span>
+  </div>
+
+  <!-- Fullscreen Canvas Rendering Container -->
+  <div id="canvas-container">
+    <canvas id="physics-canvas"></canvas>
+  </div>
+
+  <script>
+    // --- WEB AUDIO API CONTROLLER ---
+    class SoundSynthController {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.initialized = false;
+      }
+
+      init() {
+        if (this.initialized) return;
+        try {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          this.initialized = true;
+          // Hide instructions banner once AudioContext is initialized
+          const banner = document.getElementById('audio-banner');
+          if (banner) banner.style.opacity = 0;
+        } catch (e) {
+          console.error("Web Audio API not supported", e);
+        }
+      }
+
+      resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      // Wooden blocks clattering sound (Short pitch drop with high frequency)
+      playBlockClack(volume, pitch) {
+        if (!this.enabled || !this.initialized) return;
+        this.resume();
+
+        const osc = this.ctx.createOscillator();
+        const gainNode = this.ctx.createGain();
+        
+        osc.connect(gainNode);
+        gainNode.connect(this.ctx.destination);
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(pitch, this.ctx.currentTime);
+        // Quick glide down in pitch
+        osc.frequency.exponentialRampToValueAtTime(pitch * 0.3, this.ctx.currentTime + 0.04);
+
+        // Instant attack, very short exponential decay
+        gainNode.gain.setValueAtTime(volume * 0.12, this.ctx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.04);
+
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.05);
+      }
+
+      // Deep metallic booming sound for ball impact
+      playBallBoom(volume, pitch) {
+        if (!this.enabled || !this.initialized) return;
+        this.resume();
+
+        const oscSub = this.ctx.createOscillator();
+        const oscMetal = this.ctx.createOscillator();
+        const gainNode = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        oscSub.connect(filter);
+        oscMetal.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(this.ctx.destination);
+
+        // Low-frequency body
+        oscSub.type = 'triangle';
+        oscSub.frequency.setValueAtTime(pitch, this.ctx.currentTime);
+        oscSub.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.35);
+
+        // Higher metallic ring
+        oscMetal.type = 'sine';
+        oscMetal.frequency.setValueAtTime(pitch * 2.2, this.ctx.currentTime);
+        oscMetal.frequency.exponentialRampToValueAtTime(50, this.ctx.currentTime + 0.2);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(220, this.ctx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.3);
+
+        // Attack & Decay
+        gainNode.gain.setValueAtTime(volume * 0.65, this.ctx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.4);
+
+        oscSub.start();
+        oscMetal.start();
+        oscSub.stop(this.ctx.currentTime + 0.45);
+        oscMetal.stop(this.ctx.currentTime + 0.45);
+      }
+    }
+
+    const audio = new SoundSynthController();
+
+    // --- VISUAL THEMES ---
+    const themes = {
+      cyberpunk: {
+        name: 'Cyberpunk Neon',
+        bg: 'radial-gradient(circle at center, #0f1026 0%, #030307 100%)',
+        bgClear: '#030307',
+        grid: 'rgba(0, 180, 216, 0.04)',
+        ball: '#ec4899',
+        ballGlow: '#ec4899',
+        ballTrail: 'rgba(236, 72, 153, 0.25)',
+        chain: '#7c3aed',
+        blockFill: 'rgba(15, 23, 42, 0.55)',
+        blockStroke: '#06b6d4',
+        blockStrokeGlow: 'rgba(6, 182, 212, 0.4)',
+        particleColor: '#06b6d4',
+        stressColor: (s) => `rgba(236, 72, 153, ${s * 0.4})`,
+        crackColor: (s) => `rgba(236, 72, 153, ${s})`,
+        boundaryFill: '#111329',
+        boundaryStroke: '#4f46e5',
+        primaryColor: '#ec4899',
+        primaryGlow: 'rgba(236, 72, 153, 0.4)',
+        accentColor: '#06b6d4'
+      },
+      volcano: {
+        name: 'Volcano Forge',
+        bg: 'radial-gradient(circle at center, #1c0803 0%, #050100 100%)',
+        bgClear: '#050100',
+        grid: 'rgba(249, 115, 22, 0.04)',
+        ball: '#ef4444',
+        ballGlow: '#f97316',
+        ballTrail: 'rgba(249, 115, 22, 0.25)',
+        chain: '#451a03',
+        blockFill: 'rgba(28, 25, 23, 0.75)',
+        blockStroke: '#ea580c',
+        blockStrokeGlow: 'rgba(234, 88, 12, 0.4)',
+        particleColor: '#f97316',
+        stressColor: (s) => `rgba(253, 186, 116, ${s * 0.5})`,
+        crackColor: (s) => `rgba(249, 115, 22, ${s})`,
+        boundaryFill: '#292524',
+        boundaryStroke: '#78716c',
+        primaryColor: '#ef4444',
+        primaryGlow: 'rgba(239, 68, 68, 0.4)',
+        accentColor: '#f97316'
+      },
+      emerald: {
+        name: 'Emerald Jade',
+        bg: 'radial-gradient(circle at center, #022c22 0%, #020617 100%)',
+        bgClear: '#020617',
+        grid: 'rgba(16, 185, 129, 0.04)',
+        ball: '#10b981',
+        ballGlow: '#34d399',
+        ballTrail: 'rgba(16, 185, 129, 0.25)',
+        chain: '#064e3b',
+        blockFill: 'rgba(2, 44, 34, 0.55)',
+        blockStroke: '#10b981',
+        blockStrokeGlow: 'rgba(16, 185, 129, 0.4)',
+        particleColor: '#34d399',
+        stressColor: (s) => `rgba(209, 250, 229, ${s * 0.5})`,
+        crackColor: (s) => `rgba(52, 211, 153, ${s})`,
+        boundaryFill: '#064e3b',
+        boundaryStroke: '#0f766e',
+        primaryColor: '#10b981',
+        primaryGlow: 'rgba(16, 185, 129, 0.4)',
+        accentColor: '#34d399'
+      },
+      wooden: {
+        name: 'Cabin Wood',
+        bg: 'radial-gradient(circle at center, #2e1d12 0%, #0f0a07 100%)',
+        bgClear: '#0f0a07',
+        grid: 'rgba(217, 119, 6, 0.02)',
+        ball: '#4b5563',
+        ballGlow: '#9ca3af',
+        ballTrail: 'rgba(156, 163, 175, 0.15)',
+        chain: '#1f2937',
+        blockFill: '#78350f',
+        blockStroke: '#b45309',
+        blockStrokeGlow: 'rgba(180, 83, 9, 0.2)',
+        particleColor: '#d97706',
+        stressColor: (s) => `rgba(254, 240, 138, ${s * 0.4})`,
+        crackColor: (s) => `rgba(234, 179, 8, ${s})`,
+        boundaryFill: '#3b1a07',
+        boundaryStroke: '#78350f',
+        primaryColor: '#854d0e',
+        primaryGlow: 'rgba(133, 77, 14, 0.4)',
+        accentColor: '#d97706'
+      }
+    };
+
+    let currentThemeKey = 'cyberpunk';
+    let currentTheme = themes[currentThemeKey];
+
+    function setTheme(themeKey) {
+      currentThemeKey = themeKey;
+      currentTheme = themes[themeKey];
+
+      // Update active classes on buttons
+      document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById(`theme-${themeKey}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      // Update CSS variables dynamically
+      const root = document.documentElement;
+      root.style.setProperty('--bg-gradient', currentTheme.bg);
+      root.style.setProperty('--bg-clear', currentTheme.bgClear);
+      root.style.setProperty('--primary', currentTheme.primaryColor);
+      root.style.setProperty('--primary-glow', currentTheme.primaryGlow);
+      root.style.setProperty('--accent', currentTheme.accentColor);
+    }
+
+    // --- PHYSICS & SCENE INITIALIZATION ---
+    const canvas = document.getElementById('physics-canvas');
+    const ctx = canvas.getContext('2d');
+    const canvasContainer = document.getElementById('canvas-container');
+
+    // Matter.js Module aliases
+    const Engine = Matter.Engine,
+          World = Matter.World,
+          Bodies = Matter.Bodies,
+          Constraint = Matter.Constraint,
+          Mouse = Matter.Mouse,
+          MouseConstraint = Matter.MouseConstraint,
+          Events = Matter.Events,
+          Body = Matter.Body,
+          Composite = Matter.Composite;
+
+    // Create Engine with slightly increased iterations for stable stack physics
+    const engine = Engine.create({
+      positionIterations: 10,
+      velocityIterations: 10
+    });
+    const world = engine.world;
+    engine.gravity.y = 1; // standard initial gravity
+
+    // Layout configuration
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let floorY = height - 40;
+    let anchorX = width * 0.35;
+    let anchorY = 80;
+    let towerX = width * 0.72;
+
+    // Simulation references
+    let boundaries = [];
+    let wreckingBallComposite = null;
+    let blocks = [];
+    let initialBlockPositions = []; // Used to track destruction progress
+    let particles = [];
+    let ballTrail = [];
+    const MAX_TRAIL_LENGTH = 16;
+    let maxHitForce = 0.0;
+    let shakeIntensity = 0.0;
+    let currentPreset = 'jenga';
+
+    // Interactive Drag Spring Constraints reference
+    let mouseConstraint;
+
+    // Boundary creation
+    function createBoundaries() {
+      // Remove old boundaries if any
+      boundaries.forEach(b => World.remove(world, b));
+      boundaries = [];
+
+      const thickness = 100;
+      // Floor (positioned so the top edge is at floorY)
+      const floor = Bodies.rectangle(width / 2, floorY + thickness / 2, width * 2, thickness, {
+        isStatic: true,
+        friction: 0.9,
+        restitution: 0.05,
+        label: 'ground'
+      });
+      floor.width = width * 2;
+      floor.height = thickness;
+
+      // Left Wall
+      const leftWall = Bodies.rectangle(-thickness / 2, height / 2, thickness, height * 2, {
+        isStatic: true,
+        friction: 0.2,
+        label: 'wall'
+      });
+      leftWall.width = thickness;
+      leftWall.height = height * 2;
+
+      // Right Wall
+      const rightWall = Bodies.rectangle(width + thickness / 2, height / 2, thickness, height * 2, {
+        isStatic: true,
+        friction: 0.2,
+        label: 'wall'
+      });
+      rightWall.width = thickness;
+      rightWall.height = height * 2;
+
+      boundaries = [floor, leftWall, rightWall];
+      World.add(world, boundaries);
+    }
+
+    // Wrecking Ball & Chain builder
+    function rebuildWreckingBall() {
+      if (wreckingBallComposite) {
+        World.remove(world, wreckingBallComposite);
+      }
+      ballTrail = [];
+
+      wreckingBallComposite = Composite.create();
+
+      // Read values from sliders
+      const ballMass = parseFloat(document.getElementById('slider-mass').value);
+      const ballRadius = parseFloat(document.getElementById('slider-radius').value);
+      const linkCount = parseInt(document.getElementById('slider-links').value);
+      
+      const linkLength = 24;
+      const linkWidth = 8;
+
+      // Ceiling anchor (Static)
+      const anchor = Bodies.circle(anchorX, anchorY, 12, {
+        isStatic: true,
+        collisionFilter: { group: -1 }
+      });
+      anchor.width = 24;
+      anchor.height = 24;
+      anchor.label = 'anchor';
+      
+      Composite.add(wreckingBallComposite, anchor);
+
+      // Construct Chain Links
+      const links = [];
+      let prev = anchor;
+
+      for (let i = 0; i < linkCount; i++) {
+        const linkY = anchorY + (i * linkLength) + linkLength / 2;
+        const link = Bodies.rectangle(anchorX, linkY, linkWidth, linkLength + 6, {
+          collisionFilter: { group: -1 }, // chain links do not collide with anchor/each other/ball
+          density: 0.004,
+          frictionAir: 0.0005,
+          label: 'link'
+        });
+        link.width = linkWidth;
+        link.height = linkLength + 6;
+        
+        Composite.add(wreckingBallComposite, link);
+        links.push(link);
+
+        // Constraint between previous body and link
+        const constr = Constraint.create({
+          bodyA: prev === anchor ? null : prev,
+          bodyB: link,
+          pointA: prev === anchor ? { x: anchorX, y: anchorY } : { x: 0, y: linkLength / 2 },
+          pointB: { x: 0, y: -linkLength / 2 },
+          stiffness: 0.85,
+          length: 2
+        });
+        Composite.add(wreckingBallComposite, constr);
+        prev = link;
+      }
+
+      // Heavy Wrecking Ball
+      // Custom density to match the slider mass
+      const ballVolume = Math.PI * ballRadius * ballRadius;
+      // Matter.js mass = density * volume. (Volume of 2D circle = PI * R^2)
+      // We scale the multiplier so that the ball has realistic mass compared to the blocks.
+      // E.g. with mass slider at 150kg, the physics mass is 150 * 0.6 = 90 units (while a Jenga block is ~6.4 units).
+      const densityMultiplier = 0.6;
+      const calculatedDensity = (ballMass * densityMultiplier) / ballVolume;
+
+      const ball = Bodies.circle(anchorX, anchorY + (linkCount * linkLength) + ballRadius, ballRadius, {
+        density: calculatedDensity,
+        friction: 0.4,
+        frictionAir: 0.0005,
+        restitution: 0.25,
+        label: 'ball'
+      });
+      ball.circleRadius = ballRadius;
+      Composite.add(wreckingBallComposite, ball);
+
+      // Constraint connecting last link to ball
+      const ballConnector = Constraint.create({
+        bodyA: prev,
+        bodyB: ball,
+        pointA: { x: 0, y: linkLength / 2 },
+        pointB: { x: 0, y: 0 },
+        stiffness: 0.85,
+        length: 2
+      });
+      Composite.add(wreckingBallComposite, ballConnector);
+
+      // Add entire composite to world
+      World.add(world, wreckingBallComposite);
+    }
+
+    // --- PROCEDURAL BLOCK BUILDER ---
+    function createBlock(x, y, w, h, options = {}) {
+      const rest = parseFloat(document.getElementById('slider-restitution').value);
+      const frict = parseFloat(document.getElementById('slider-friction').value);
+
+      const blockOptions = {
+        restitution: rest,
+        friction: frict,
+        frictionStatic: frict + 0.15,
+        density: 0.002, // moderate density
+        label: 'block',
+        ...options
+      };
+
+      const block = Bodies.rectangle(x, y, w, h, blockOptions);
+      block.width = w;
+      block.height = h;
+      block.stress = 0;
+      
+      // Generate randomized cracking lines relative to the block dimensions
+      block.cracks = [];
+      const crackCount = Math.floor(Math.random() * 3) + 2;
+      for (let i = 0; i < crackCount; i++) {
+        const x1 = (Math.random() - 0.5) * w;
+        const y1 = (Math.random() - 0.5) * h;
+        const x2 = (Math.random() - 0.5) * w;
+        const y2 = (Math.random() - 0.5) * h;
+        block.cracks.push({ x1, y1, x2, y2 });
+      }
+
+      blocks.push(block);
+      World.add(world, block);
+      return block;
+    }
+
+    // Clear blocks
+    function clearBlocks() {
+      blocks.forEach(b => World.remove(world, b));
+      blocks = [];
+      initialBlockPositions = [];
+      maxHitForce = 0.0;
+      document.getElementById('stat-max-force').textContent = '0.0';
+    }
+
+    // Presets building functions
+    const towerPresets = {
+      // 1. Jenga Tower
+      jenga: () => {
+        const stories = 9;
+        const blockW = 160;
+        const blockH = 20;
+        const pillarW = 20;
+        const pillarH = 55;
+        const spacing = 60; // distance between outer pillars
+
+        for (let s = 0; s < stories; s++) {
+          const baseSlotY = floorY - (s * (pillarH + blockH));
+
+          // 3 vertical pillars
+          const yPillar = baseSlotY - pillarH / 2;
+          createBlock(towerX - spacing, yPillar, pillarW, pillarH);
+          createBlock(towerX, yPillar, pillarW, pillarH);
+          createBlock(towerX + spacing, yPillar, pillarW, pillarH);
+
+          // 1 horizontal slab resting on top
+          const ySlab = baseSlotY - pillarH - blockH / 2;
+          createBlock(towerX, ySlab, blockW, blockH);
+        }
+      },
+
+      // 2. Pyramid
+      pyramid: () => {
+        const rows = 8;
+        const size = 42;
+
+        for (let r = 0; r < rows; r++) {
+          const blocksInRow = rows - r;
+          const y = floorY - (r * size) - size / 2;
+
+          for (let i = 0; i < blocksInRow; i++) {
+            // Center the row symmetrically
+            const x = towerX + (i - (blocksInRow - 1) / 2) * size;
+            createBlock(x, y, size, size);
+          }
+        }
+      },
+
+      // 3. Castle Gate (Aqueduct)
+      castle: () => {
+        const stories = 3;
+        const pillarW = 24;
+        const pillarH = 120;
+        const archW = 260;
+        const archH = 24;
+        const gap = 100; // spacing from center to side pillars
+
+        for (let s = 0; s < stories; s++) {
+          const baseSlotY = floorY - (s * (pillarH + archH));
+          const yPillar = baseSlotY - pillarH / 2;
+
+          // 3 heavy columns
+          createBlock(towerX - gap, yPillar, pillarW, pillarH);
+          createBlock(towerX, yPillar, pillarW, pillarH);
+          createBlock(towerX + gap, yPillar, pillarW, pillarH);
+
+          // Main horizontal lintel arch
+          const yArch = baseSlotY - pillarH - archH / 2;
+          createBlock(towerX, yArch, archW, archH);
+        }
+
+        // Castle spires on the roof
+        const roofY = floorY - (stories * (pillarH + archH));
+        createBlock(towerX - gap, roofY - 20, 40, 40);
+        createBlock(towerX + gap, roofY - 20, 40, 40);
+        createBlock(towerX, roofY - 30, pillarW, 60); // middle spire
+      },
+
+      // 4. Sky High vertical column
+      skyhigh: () => {
+        const count = 16;
+        const w = 70;
+        const h = 40;
+        
+        for (let i = 0; i < count; i++) {
+          const y = floorY - (i * h) - h / 2;
+          // Add a tiny procedural offset to make the column look organic and vulnerable
+          const xOffset = Math.sin(i * 1.5) * 1.5;
+          createBlock(towerX + xOffset, y, w, h);
+        }
+      },
+
+      // 5. Grid Scaffold frame
+      scaffold: () => {
+        const columns = 5;
+        const rows = 8;
+        const blockW = 40;
+        const blockH = 40;
+        const spacingX = 54;
+        const spacingY = 56;
+        const startX = towerX - ((columns - 1) * spacingX) / 2;
+
+        for (let r = 0; r < rows; r++) {
+          const y = floorY - (r * spacingY) - blockH / 2;
+          
+          // Outer structures
+          for (let c = 0; c < columns; c++) {
+            createBlock(startX + c * spacingX, y, blockW, blockH);
+          }
+
+          // Horizontal bracing beams every 3 levels to bind them
+          if (r === 2 || r === 5) {
+            const beamW = (columns - 1) * spacingX + blockW;
+            const beamH = 12;
+            createBlock(towerX, y - blockH/2 - beamH/2, beamW, beamH);
+          }
+        }
+      }
+    };
+
+    function selectPreset(presetName) {
+      currentPreset = presetName;
+      // Set active button styles
+      document.querySelectorAll('[id^="btn-preset-"]').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById(`btn-preset-${presetName}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      resetSimulation();
+    }
+
+    function resetSimulation() {
+      clearBlocks();
+      createBoundaries();
+      rebuildWreckingBall();
+
+      // Trigger preset builder
+      if (towerPresets[currentPreset]) {
+        towerPresets[currentPreset]();
+      }
+
+      // Cache initial heights to measure destruction
+      initialBlockPositions = blocks.map(b => ({
+        id: b.id,
+        initialY: b.position.y
+      }));
+
+      updateHUDStats();
+    }
+
+    // --- INTERACTIVE DRAGGING SETUP ---
+    function initMouseInteraction() {
+      const mouse = Mouse.create(canvas);
+      
+      // Mouse constraint configuration
+      // We increase stiffness and damping so dragging the heavy ball is highly responsive and accurate to the cursor.
+      mouseConstraint = MouseConstraint.create(engine, {
+        mouse: mouse,
+        constraint: {
+          stiffness: 0.22,
+          damping: 0.2,
+          render: { visible: false }
+        }
+      });
+
+      World.add(world, mouseConstraint);
+
+      // Set scale relative to device pixels
+      adjustMouseScale();
+
+      // Audio init trigger on mouse interactions
+      const triggerAudioInit = () => {
+        audio.init();
+        window.removeEventListener('mousedown', triggerAudioInit);
+        window.removeEventListener('touchstart', triggerAudioInit);
+      };
+      window.addEventListener('mousedown', triggerAudioInit);
+      window.addEventListener('touchstart', triggerAudioInit);
+    }
+
+    function adjustMouseScale() {
+      if (!mouseConstraint) return;
+      const dpr = window.devicePixelRatio || 1;
+      Mouse.setScale(mouseConstraint.mouse, {
+        x: 1 / dpr,
+        y: 1 / dpr
+      });
+    }
+
+    // --- PARTICLES SYSTEM ---
+    function spawnParticles(contactPoints, speed, bodyA, bodyB) {
+      // Scale particle count by impact speed
+      const baseCount = Math.min(Math.floor(speed * 1.8), 12);
+      const isBall = (bodyA.label === 'ball' || bodyB.label === 'ball');
+      
+      contactPoints.forEach(contact => {
+        const pt = contact.vertex;
+        const count = isBall ? baseCount * 1.5 : baseCount;
+
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          // Debris shoots out radially, blended with bodies velocities
+          const velX = Math.cos(angle) * (Math.random() * speed * 0.4 + 1) + (bodyA.velocity.x + bodyB.velocity.x) * 0.25;
+          const velY = Math.sin(angle) * (Math.random() * speed * 0.4 + 1) + (bodyA.velocity.y + bodyB.velocity.y) * 0.25;
+
+          particles.push({
+            x: pt.x,
+            y: pt.y,
+            vx: velX,
+            vy: velY,
+            size: Math.random() * 5 + 1.5,
+            color: currentTheme.particleColor,
+            alpha: 1.0,
+            rotation: Math.random() * Math.PI * 2,
+            rotVelocity: (Math.random() - 0.5) * 0.25,
+            gravityInfluence: 0.15,
+            decay: 0.012 + Math.random() * 0.015
+          });
+        }
+      });
+    }
+
+    function updateAndDrawParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+
+        // Apply particle velocity
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += p.gravityInfluence; // pull particle downward
+        p.alpha -= p.decay;
+        p.rotation += p.rotVelocity;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        // Draw particle
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.alpha;
+        
+        // Render as clean square debris
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1.0; // restore global alpha
+    }
+
+    // --- PHYSICS COLLISION HANDLING & AUDIO TRIGGERS ---
+    Events.on(engine, 'collisionStart', (event) => {
+      const pairs = event.pairs;
+      
+      pairs.forEach(pair => {
+        const bodyA = pair.bodyA;
+        const bodyB = pair.bodyB;
+
+        // Calculate impact speed relative velocity vector length
+        const relVelX = bodyA.velocity.x - bodyB.velocity.x;
+        const relVelY = bodyA.velocity.y - bodyB.velocity.y;
+        const speed = Math.sqrt(relVelX * relVelX + relVelY * relVelY);
+
+        // Filter out quiet micro-shuffles
+        if (speed > 1.2) {
+          const isBall = (bodyA.label === 'ball' || bodyB.label === 'ball');
+          const vol = Math.min(speed / 16.0, 1.0);
+
+          if (isBall) {
+            // Heavy wrecking ball hit
+            const pitch = 95 + Math.random() * 40;
+            audio.playBallBoom(vol, pitch);
+            
+            // Screen shake triggers on high impacts
+            if (speed > 3.0) {
+              shakeIntensity = Math.min(speed * 1.5, 24);
+            }
+
+            // Track max hit force
+            if (speed > maxHitForce) {
+              maxHitForce = speed;
+              document.getElementById('stat-max-force').textContent = maxHitForce.toFixed(1);
+            }
+          } else {
+            // Block to block clacks
+            const pitch = 450 + Math.random() * 400;
+            audio.playBlockClack(vol, pitch);
+          }
+
+          // Distribute stress & heat to blocks
+          const stressAmount = speed * 0.16;
+          if (bodyA.label === 'block') bodyA.stress = Math.min((bodyA.stress || 0) + stressAmount, 1.5);
+          if (bodyB.label === 'block') bodyB.stress = Math.min((bodyB.stress || 0) + stressAmount, 1.5);
+
+          // Emit visual particles
+          if (pair.contacts && pair.contacts.length > 0) {
+            spawnParticles(pair.contacts, speed, bodyA, bodyB);
+          }
+        }
+      });
+    });
+
+    // --- CUSTOM CANVAS RENDERING ENGINE ---
+    function drawGrid() {
+      const spacing = 50;
+      ctx.strokeStyle = currentTheme.grid;
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      for (let x = 0; x < width; x += spacing) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let y = 0; y < height; y += spacing) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+    }
+
+    function drawBallTrail() {
+      if (ballTrail.length < 2) return;
+
+      ctx.save();
+      // Render back-trail ribbons
+      for (let i = 1; i < ballTrail.length; i++) {
+        const p1 = ballTrail[i - 1];
+        const p2 = ballTrail[i];
+        
+        const ratio = i / ballTrail.length; // fades out at older segments
+        ctx.strokeStyle = currentTheme.ballTrail;
+        ctx.lineWidth = (parseFloat(document.getElementById('slider-radius').value) * 1.6) * ratio;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = ratio * 0.8;
+        
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawBlock(body) {
+      ctx.save();
+      ctx.translate(body.position.x, body.position.y);
+      ctx.rotate(body.angle);
+
+      const w = body.width;
+      const h = body.height;
+      const radius = 5; // rounded corner radius
+
+      // Fill base block
+      ctx.fillStyle = currentTheme.blockFill;
+      ctx.strokeStyle = currentTheme.blockStroke;
+      ctx.lineWidth = 2.0;
+
+      ctx.beginPath();
+      ctx.roundRect(-w/2, -h/2, w, h, radius);
+      ctx.fill();
+
+      // Stress thermal glow overlay
+      const stress = body.stress || 0;
+      if (stress > 0.02) {
+        ctx.fillStyle = currentTheme.stressColor(stress);
+        ctx.beginPath();
+        ctx.roundRect(-w/2, -h/2, w, h, radius);
+        ctx.fill();
+
+        // Render fractures / cracks glow
+        ctx.strokeStyle = currentTheme.crackColor(stress * 0.85);
+        ctx.lineWidth = 1 + stress * 1.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        body.cracks.forEach(c => {
+          ctx.moveTo(c.x1, c.y1);
+          ctx.lineTo(c.x2, c.y2);
+        });
+        ctx.stroke();
+      }
+
+      // Regular structural outline
+      ctx.strokeStyle = currentTheme.blockStroke;
+      ctx.shadowColor = currentTheme.blockStrokeGlow;
+      ctx.shadowBlur = stress > 0.05 ? 6 * stress : 0;
+      ctx.beginPath();
+      ctx.roundRect(-w/2, -h/2, w, h, radius);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawBall(body) {
+      ctx.save();
+      ctx.translate(body.position.x, body.position.y);
+      ctx.rotate(body.angle);
+
+      const r = body.circleRadius;
+
+      // Glow shadow
+      ctx.shadowColor = currentTheme.ballGlow;
+      ctx.shadowBlur = 24;
+
+      // Radial 3D shading
+      const grad = ctx.createRadialGradient(-r/3, -r/3, r * 0.05, 0, 0, r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.25, currentTheme.ballGlow);
+      grad.addColorStop(0.85, '#0d0d1e');
+      grad.addColorStop(1, '#020205');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer rim ring
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawLink(body) {
+      ctx.save();
+      ctx.translate(body.position.x, body.position.y);
+      ctx.rotate(body.angle);
+
+      const w = body.width;
+      const h = body.height;
+
+      ctx.fillStyle = currentTheme.chain;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      ctx.roundRect(-w/2, -h/2, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawBoundary(body) {
+      ctx.save();
+      ctx.translate(body.position.x, body.position.y);
+      ctx.rotate(body.angle);
+
+      const w = body.width;
+      const h = body.height;
+
+      ctx.fillStyle = currentTheme.boundaryFill;
+      ctx.strokeStyle = currentTheme.boundaryStroke;
+      ctx.lineWidth = 4;
+
+      ctx.beginPath();
+      ctx.rect(-w/2, -h/2, w, h);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Interactive grab connection beam
+    function drawDragSpring() {
+      if (!mouseConstraint || !mouseConstraint.body) return;
+
+      const constr = mouseConstraint.constraint;
+      const bodyB = constr.bodyB;
+      const localPoint = constr.pointB;
+      
+      // Calculate world coordinate of anchor point on body
+      const worldPointB = Matter.Vector.add(bodyB.position, Matter.Vector.rotate(localPoint, bodyB.angle));
+      const mousePos = mouseConstraint.mouse.position;
+
+      ctx.save();
+      ctx.strokeStyle = currentTheme.ballGlow;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = currentTheme.ballGlow;
+      ctx.shadowBlur = 12;
+
+      // Draw elastic laser tether
+      ctx.beginPath();
+      ctx.moveTo(mousePos.x, mousePos.y);
+      ctx.lineTo(worldPointB.x, worldPointB.y);
+      ctx.stroke();
+
+      // Small anchor node
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(worldPointB.x, worldPointB.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // --- GAME LOOP & STATS PIPELINE ---
+    let lastTime = 0;
+    let fps = 60;
+    let frameCount = 0;
+    let fpsInterval = 0;
+
+    function render(time) {
+      // Calculate FPS
+      if (!lastTime) lastTime = time;
+      const elapsed = time - lastTime;
+      lastTime = time;
+
+      fpsInterval += elapsed;
+      frameCount++;
+      if (fpsInterval >= 1000) {
+        fps = Math.round((frameCount * 1000) / fpsInterval);
+        document.getElementById('stat-fps').textContent = `${fps} FPS`;
+        frameCount = 0;
+        fpsInterval = 0;
+      }
+
+      // Read physics timescale
+      const timeScale = parseFloat(document.getElementById('slider-timescale').value);
+      
+      // Step the physics engine
+      Engine.update(engine, (1000 / 60) * timeScale);
+
+      // Decelerate and dissipate thermal/impact stress in blocks
+      blocks.forEach(b => {
+        if (b.stress > 0) {
+          b.stress -= 0.016 * timeScale;
+          if (b.stress < 0) b.stress = 0;
+        }
+      });
+
+      // Update wrecking ball trail coordinates
+      if (wreckingBallComposite) {
+        // Find the wrecking ball body (it's the last body added, labeled 'ball')
+        const ball = wreckingBallComposite.bodies.find(b => b.label === 'ball');
+        if (ball) {
+          ballTrail.push({ x: ball.position.x, y: ball.position.y });
+          if (ballTrail.length > MAX_TRAIL_LENGTH) {
+            ballTrail.shift();
+          }
+        }
+      }
+
+      // Render Everything
+      ctx.save();
+      
+      // Screen shake translation
+      if (shakeIntensity > 0.1) {
+        const dx = (Math.random() - 0.5) * shakeIntensity;
+        const dy = (Math.random() - 0.5) * shakeIntensity;
+        ctx.translate(dx, dy);
+        shakeIntensity *= 0.90; // Dampen shake
+      } else {
+        shakeIntensity = 0;
+      }
+
+      // Clear Canvas
+      ctx.clearRect(0, 0, width, height);
+
+      // Grid background
+      drawGrid();
+
+      // Ball path trail
+      drawBallTrail();
+
+      // Draw boundaries
+      boundaries.forEach(drawBoundary);
+
+      // Draw chain links
+      if (wreckingBallComposite) {
+        const links = wreckingBallComposite.bodies.filter(b => b.label === 'link');
+        links.forEach(drawLink);
+      }
+
+      // Draw blocks
+      blocks.forEach(drawBlock);
+
+      // Draw wrecking ball
+      if (wreckingBallComposite) {
+        const ball = wreckingBallComposite.bodies.find(b => b.label === 'ball');
+        if (ball) drawBall(ball);
+      }
+
+      // Draw active dragging tether
+      drawDragSpring();
+
+      // Render particles overlay
+      updateAndDrawParticles();
+
+      ctx.restore();
+
+      // Update UI HUD values periodically
+      updateHUDStats();
+
+      requestAnimationFrame(render);
+    }
+
+    function updateHUDStats() {
+      // 1. Block Count
+      document.getElementById('stat-blocks').textContent = blocks.length;
+
+      // 2. Tower Destruction Meter
+      // We check how many blocks have collapsed (deviated from initial heights significantly)
+      // or fallen off-axis.
+      if (initialBlockPositions.length === 0) return;
+
+      let fallenCount = 0;
+      blocks.forEach(b => {
+        const record = initialBlockPositions.find(r => r.id === b.id);
+        if (record) {
+          const deltaY = Math.abs(b.position.y - record.initialY);
+          // If a block has fallen / shifted down by more than 15px, or sideways, count as fallen
+          const deltaX = Math.abs(b.position.x - towerX);
+          if (deltaY > 18 || deltaX > 90) {
+            fallenCount++;
+          }
+        }
+      });
+
+      const percent = Math.round((fallenCount / initialBlockPositions.length) * 100);
+      document.getElementById('stat-destruct-percent').textContent = `${percent}%`;
+      document.getElementById('stat-blocks-fallen').textContent = `${fallenCount} / ${initialBlockPositions.length} collapsed`;
+      document.getElementById('stat-destruct-bar').style.width = `${percent}%`;
+    }
+
+    // --- BINDING SLIDERS AND ACTIONS ---
+    function initUIControls() {
+      // 1. Gravity Slider
+      const sliderGrav = document.getElementById('slider-gravity');
+      sliderGrav.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        engine.gravity.y = val / 9.8;
+        document.getElementById('val-gravity').textContent = `${val.toFixed(1)} m/s²`;
+      });
+
+      // 2. Slow Motion Slider
+      const sliderTime = document.getElementById('slider-timescale');
+      sliderTime.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        document.getElementById('val-timescale').textContent = `${val.toFixed(2)}x`;
+      });
+
+      // 3. Wrecking Ball mass
+      const sliderMass = document.getElementById('slider-mass');
+      sliderMass.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        document.getElementById('val-mass').textContent = `${val} kg`;
+        rebuildWreckingBall();
+      });
+
+      // 4. Ball size
+      const sliderRadius = document.getElementById('slider-radius');
+      sliderRadius.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        document.getElementById('val-radius').textContent = `${val} px`;
+        rebuildWreckingBall();
+      });
+
+      // 5. Chain Links Count
+      const sliderLinks = document.getElementById('slider-links');
+      sliderLinks.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        document.getElementById('val-links').textContent = `${val}`;
+        rebuildWreckingBall();
+      });
+
+      // 6. Block friction
+      const sliderFriction = document.getElementById('slider-friction');
+      sliderFriction.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        document.getElementById('val-friction').textContent = val.toFixed(2);
+        blocks.forEach(b => {
+          b.friction = val;
+          b.frictionStatic = val + 0.15;
+        });
+      });
+
+      // 7. Block restitution
+      const sliderRest = document.getElementById('slider-restitution');
+      sliderRest.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        document.getElementById('val-restitution').textContent = val.toFixed(2);
+        blocks.forEach(b => { b.restitution = val; });
+      });
+
+      // Sidebar collapse toggle mechanics
+      const settingsPanel = document.getElementById('settings-panel');
+      const openBtn = document.getElementById('sidebar-open-btn');
+      const closeBtn = document.getElementById('sidebar-close-btn');
+
+      closeBtn.addEventListener('click', () => {
+        settingsPanel.classList.add('collapsed');
+        openBtn.classList.remove('hidden');
+      });
+
+      openBtn.addEventListener('click', () => {
+        settingsPanel.classList.remove('collapsed');
+        openBtn.classList.add('hidden');
+      });
+    }
+
+    function toggleSound() {
+      audio.enabled = !audio.enabled;
+      const btn = document.getElementById('sound-toggle-btn');
+      if (audio.enabled) {
+        btn.classList.add('active');
+        btn.textContent = 'Enabled';
+      } else {
+        btn.classList.remove('active');
+        btn.textContent = 'Muted';
+      }
+    }
+
+    // --- VIEWPORT / RESIZE ADAPTATION ---
+    function handleResize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      floorY = height - 40;
+      
+      // Dynamically reposition elements based on new width/height
+      anchorX = width * 0.35;
+      towerX = width * 0.72;
+
+      // Re-initialize physics bounds at edges
+      createBoundaries();
+
+      // Rebuild wrecking ball for the new dimensions
+      rebuildWreckingBall();
+
+      // Re-scale canvas container resolution for high DPI
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.scale(dpr, dpr);
+
+      // Re-scale mouse constraint bounds
+      adjustMouseScale();
+    }
+
+    // Initialize Everything
+    window.addEventListener('resize', handleResize);
+    
+    // Start Simulation Setup
+    setTheme('cyberpunk');
+    handleResize(); // Call first to set all coordinates, canvas size, boundaries and rebuild ball
+    initMouseInteraction();
+    initUIControls();
+    
+    // Build initial tower
+    selectPreset('jenga');
+
+    // Run high-performance animation frame loop
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>

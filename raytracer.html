@@ -1,0 +1,2192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optica 2D | Chromatic Ray Tracing Simulator</title>
+    <meta name="description" content="A real-time 2D optical physics simulation featuring reflection, refraction, chromatic dispersion, Beer-Lambert absorption, and volumetric scattering.">
+    <style>
+        /* Design Tokens & Core Styling */
+        :root {
+            --bg-color: #07080c;
+            --panel-bg: rgba(13, 16, 27, 0.75);
+            --panel-border: rgba(255, 255, 255, 0.08);
+            --text-color: #f1f3f9;
+            --text-dim: #94a3b8;
+            --primary: #00f2fe;
+            --primary-glow: rgba(0, 242, 254, 0.4);
+            --accent: #9d4edd;
+            --accent-glow: rgba(157, 78, 221, 0.4);
+            --danger: #ff5a5f;
+            --danger-glow: rgba(255, 90, 95, 0.4);
+            --font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Simulator Layout */
+        #app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        #canvas-container {
+            flex-grow: 1;
+            height: 100%;
+            position: relative;
+            background: radial-gradient(circle at center, #0f121d 0%, #07080c 100%);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Floating GUI Panels */
+        .glass-card {
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--panel-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .glass-card:hover {
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .gui-panel {
+            position: absolute;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            max-height: calc(100% - 40px);
+        }
+
+        #control-panel {
+            top: 20px;
+            left: 20px;
+            width: 340px;
+            padding: 20px;
+            gap: 16px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+        }
+
+        #control-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        #control-panel::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+        }
+
+        #inspector-panel {
+            top: 20px;
+            right: 20px;
+            width: 300px;
+            padding: 20px;
+            gap: 14px;
+            transform: translateX(340px);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #inspector-panel.active {
+            transform: translateX(0);
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        /* Typography */
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+            margin-bottom: 4px;
+        }
+
+        h2 {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-dim);
+            margin-top: 10px;
+            margin-bottom: 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 4px;
+        }
+
+        .subtitle {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            margin-bottom: 10px;
+        }
+
+        /* Form elements & Controls */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .control-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            color: var(--text-color);
+        }
+
+        .control-title {
+            font-weight: 500;
+        }
+
+        .control-val {
+            font-family: monospace;
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        /* Slider Styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--primary);
+            box-shadow: 0 0 8px var(--primary-glow);
+            cursor: pointer;
+            transition: transform 0.1s, background 0.3s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        input[type="range"]:active::-webkit-slider-thumb {
+            background: var(--accent);
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+
+        /* Button Grid and Styling */
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        .btn-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            color: var(--text-color);
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        button.active {
+            background: linear-gradient(135deg, rgba(0, 242, 254, 0.2) 0%, rgba(157, 78, 221, 0.2) 100%);
+            border-color: var(--primary);
+            color: var(--primary);
+            box-shadow: 0 0 8px rgba(0, 242, 254, 0.2);
+        }
+
+        button.danger {
+            background: rgba(255, 90, 95, 0.1);
+            border-color: rgba(255, 90, 95, 0.2);
+            color: var(--danger);
+        }
+
+        button.danger:hover {
+            background: rgba(255, 90, 95, 0.2);
+            border-color: var(--danger);
+            box-shadow: 0 0 8px var(--danger-glow);
+        }
+
+        /* Dropdown/Select styling */
+        select {
+            background: rgba(13, 16, 27, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: var(--text-color);
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            outline: none;
+            cursor: pointer;
+            width: 100%;
+        }
+
+        select:focus {
+            border-color: var(--primary);
+        }
+
+        /* Toggle switches */
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(255, 255, 255, 0.1);
+            transition: .3s;
+            border-radius: 22px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--primary);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(22px);
+        }
+
+        /* Top Bar Indicators */
+        #top-bar {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            gap: 16px;
+            padding: 8px 20px;
+            font-size: 0.8rem;
+            font-family: monospace;
+            pointer-events: none;
+        }
+
+        .indicator-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .indicator-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--primary);
+            box-shadow: 0 0 6px var(--primary);
+        }
+
+        .indicator-dot.pulse {
+            animation: pulse-glow 1.5s infinite;
+        }
+
+        @keyframes pulse-glow {
+            0% { transform: scale(0.9); opacity: 0.6; }
+            50% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 10px var(--primary); }
+            100% { transform: scale(0.9); opacity: 0.6; }
+        }
+
+        /* Help Overlay Button & Dialog */
+        #help-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 10;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            font-family: Georgia, serif;
+        }
+
+        #help-dialog {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 450px;
+            padding: 24px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #help-dialog.active {
+            transform: translate(-50%, -50%) scale(1);
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        #dialog-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+            z-index: 15;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        #dialog-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .help-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 0.85rem;
+            color: var(--text-dim);
+        }
+
+        .help-list li strong {
+            color: var(--text-color);
+        }
+
+        .close-btn {
+            align-self: flex-end;
+            margin-top: 10px;
+        }
+
+        /* Custom Icon SVGs */
+        .icon {
+            width: 14px;
+            height: 14px;
+            fill: currentColor;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        
+        <!-- Floating Dialog Overlay -->
+        <div id="dialog-overlay"></div>
+
+        <!-- Help Instructions Dialog -->
+        <div id="help-dialog" class="glass-card">
+            <h1>Optica 2D Guide</h1>
+            <ul class="help-list">
+                <li><strong>Light Source</strong>: Drag the glowing source to reposition. For spotlights/lasers, drag the targeting arrow to rotate.</li>
+                <li><strong>Select Shapes</strong>: Click any glass shape or mirror to select it.</li>
+                <li><strong>Drag Shapes</strong>: Click and drag from the center of any shape to move it.</li>
+                <li><strong>Rotate Shapes</strong>: Drag the circular stem handle above a selected shape to rotate it.</li>
+                <li><strong>Scale Shapes</strong>: Drag the square handle on the right side of a selected shape to scale it.</li>
+                <li><strong>Dispersion</strong>: Check out prisms with "Dispersion" set high. White light splits into spectral wavelengths (RGB) which diverge.</li>
+                <li><strong>Colored Glass</strong>: Select glass shapes and change their color in the inspector. Light will absorb subtractively via Beer-Lambert physics!</li>
+            </ul>
+            <button class="close-btn" id="help-close-btn">Got it</button>
+        </div>
+
+        <!-- Top Bar Indicators -->
+        <div id="top-bar" class="glass-card">
+            <div class="indicator-item">
+                <span class="indicator-dot pulse"></span>
+                <span>Rays: <span id="ind-rays">0</span></span>
+            </div>
+            <div class="indicator-item">
+                <span>Segments: <span id="ind-segments">0</span></span>
+            </div>
+            <div class="indicator-item">
+                <span>FPS: <span id="ind-fps">60</span></span>
+            </div>
+        </div>
+
+        <!-- Left: Simulation Control Panel -->
+        <div id="control-panel" class="gui-panel glass-card">
+            <div>
+                <h1>Optica 2D</h1>
+                <p class="subtitle">Chromatic Ray Tracing Simulator</p>
+            </div>
+
+            <h2>Presets</h2>
+            <div class="btn-grid">
+                <button id="preset-rainbow" class="active">Prism Rainbow</button>
+                <button id="preset-focus">Lens Focus</button>
+                <button id="preset-box">Infinite Mirror Box</button>
+                <button id="preset-chaos">Chaos Room</button>
+            </div>
+
+            <h2>Light Source Settings</h2>
+            
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Light Type</span>
+                </div>
+                <div class="btn-grid-3">
+                    <button id="light-point" class="active">Point</button>
+                    <button id="light-cone">Cone</button>
+                    <button id="light-laser">Laser</button>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Ray Count</span>
+                    <span id="val-ray-count" class="control-val">150</span>
+                </div>
+                <input type="range" id="slider-ray-count" min="10" max="600" value="150">
+            </div>
+
+            <div id="cone-angle-group" class="control-group" style="display: none;">
+                <div class="control-label-row">
+                    <span class="control-title">Cone Spread / Beam Width</span>
+                    <span id="val-cone-angle" class="control-val">45°</span>
+                </div>
+                <input type="range" id="slider-cone-angle" min="5" max="360" value="45">
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Wavelength Dispersion</span>
+                    <span id="val-dispersion" class="control-val">0.04</span>
+                </div>
+                <input type="range" id="slider-dispersion" min="0.00" max="0.15" step="0.005" value="0.04">
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Beam Brightness</span>
+                    <span id="val-brightness" class="control-val">1.5x</span>
+                </div>
+                <input type="range" id="slider-brightness" min="0.1" max="4.0" step="0.1" value="1.5">
+            </div>
+
+            <h2>Environment Controls</h2>
+
+            <div class="control-group">
+                <div class="toggle-row">
+                    <span class="control-title">Reflective Border Walls</span>
+                    <label class="switch">
+                        <input type="checkbox" id="toggle-walls">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="toggle-row">
+                    <span class="control-title">Animate Light Floating</span>
+                    <label class="switch">
+                        <input type="checkbox" id="toggle-animate">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label-row">
+                    <span class="control-title">Atmospheric Dust Density</span>
+                    <span id="val-dust" class="control-val">0.50</span>
+                </div>
+                <input type="range" id="slider-dust" min="0.0" max="1.0" step="0.05" value="0.5">
+            </div>
+
+            <h2>Add Optical Shapes</h2>
+            <div class="btn-grid">
+                <button id="add-prism">Triangular Prism</button>
+                <button id="add-orb">Glass Orb</button>
+                <button id="add-convex">Convex Lens</button>
+                <button id="add-concave">Concave Lens</button>
+                <button id="add-block">Glass Block</button>
+                <button id="add-mirror">Flat Mirror</button>
+                <button id="add-curved-mirror">Curved Mirror</button>
+                <button id="clear-scene" class="danger">Clear Scene</button>
+            </div>
+        </div>
+
+        <!-- Right: Active Object Inspector Panel -->
+        <div id="inspector-panel" class="gui-panel glass-card">
+            <h1>Shape Inspector</h1>
+            <p id="inspector-label" style="font-weight: 600; color: var(--primary); font-size: 0.95rem;"></p>
+            
+            <div class="control-group" id="inspector-refraction-group">
+                <div class="control-label-row">
+                    <span class="control-title">Refractive Index (\(n\))</span>
+                    <span id="val-insp-refraction" class="control-val">1.50</span>
+                </div>
+                <input type="range" id="slider-insp-refraction" min="1.02" max="2.40" step="0.01" value="1.50">
+            </div>
+
+            <div class="control-group" id="inspector-color-group">
+                <div class="control-label-row">
+                    <span class="control-title">Glass Absorption Color</span>
+                </div>
+                <select id="select-insp-color">
+                    <option value="Clear">Clear (No Absorption)</option>
+                    <option value="Red">Red (Absorbs G/B)</option>
+                    <option value="Green">Green (Absorbs R/B)</option>
+                    <option value="Blue">Blue (Absorbs R/G)</option>
+                    <option value="Yellow">Yellow (Absorbs B)</option>
+                    <option value="Cyan">Cyan (Absorbs R)</option>
+                    <option value="Magenta">Magenta (Absorbs G)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <div class="toggle-row">
+                    <span class="control-title">Is Mirror (Reflective)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="toggle-insp-mirror">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div style="margin-top: 10px; display: flex; gap: 8px;">
+                <button id="btn-insp-delete" class="danger" style="flex-grow: 1;">Delete Shape</button>
+            </div>
+        </div>
+
+        <!-- Help Trigger Button -->
+        <button id="help-btn" class="glass-card">?</button>
+
+        <!-- Canvas Container -->
+        <div id="canvas-container">
+            <canvas id="simulation-canvas"></canvas>
+        </div>
+
+    </div>
+
+    <!-- Script tag for all 2D Ray Tracing physics & rendering logic -->
+    <script>
+        // --- 1. Global Setup & Math Constants ---
+        const canvas = document.getElementById('simulation-canvas');
+        const ctx = canvas.getContext('2d');
+        const EPSILON = 1e-4; // Surface offset to prevent self-intersections
+        const MAX_BOUNCES = 12;
+
+        let canvasWidth = 0;
+        let canvasHeight = 0;
+
+        // UI Values
+        let lightType = 'point'; // 'point' | 'cone' | 'laser'
+        let rayCountSetting = 150;
+        let globalDispersion = 0.04;
+        let globalBrightness = 1.5;
+        let coneAngleSetting = 45; // Degrees or width pixels
+        let reflectiveBorders = false;
+        let isAnimated = false;
+        let dustDensity = 0.5;
+        let showGlow = true;
+
+        // Light Source properties
+        const lightSource = {
+            x: 250,
+            y: 400,
+            angle: 0.0, // in radians
+            radius: 12,
+            targetDistance: 70
+        };
+
+        let sceneObjects = [];
+        let selectedObject = null;
+
+        // Interactive States
+        let isDraggingLight = false;
+        let isAimingLight = false;
+        let isDraggingObject = false;
+        let isRotatingObject = false;
+        let isScalingObject = false;
+        let dragOffset = { x: 0, y: 0 };
+        let initialRotation = 0;
+        let initialScale = 1;
+        let initialMouseAngle = 0;
+        let initialMouseDist = 0;
+
+        // Performance / Floating speck variables
+        let lastTime = performance.now();
+        let fps = 60;
+        let fpsInterval = 0;
+        const dustParticles = [];
+        let allRaySegments = [];
+
+        // Colored Glass Absorption Coefficients (Beer-Lambert Law)
+        const ABSORPTION_PRESETS = {
+            'Clear': { r: 0.001, g: 0.001, b: 0.001 },
+            'Red': { r: 0.001, g: 0.07, b: 0.07 },
+            'Green': { r: 0.07, g: 0.001, b: 0.07 },
+            'Blue': { r: 0.07, g: 0.07, b: 0.001 },
+            'Yellow': { r: 0.001, g: 0.001, b: 0.07 },
+            'Cyan': { r: 0.07, g: 0.001, b: 0.001 },
+            'Magenta': { r: 0.001, g: 0.07, b: 0.001 }
+        };
+
+        // --- 2. Shape Creation Utilities ---
+
+        // Helper to center vertices relative to their bounding box center
+        function centerVertices(vertices) {
+            let minX = Infinity, maxX = -Infinity;
+            let minY = Infinity, maxY = -Infinity;
+            for (let v of vertices) {
+                if (v.x < minX) minX = v.x;
+                if (v.x > maxX) maxX = v.x;
+                if (v.y < minY) minY = v.y;
+                if (v.y > maxY) maxY = v.y;
+            }
+            const cx = (minX + maxX) / 2;
+            const cy = (minY + maxY) / 2;
+            for (let v of vertices) {
+                v.x -= cx;
+                v.y -= cy;
+            }
+            // Max radius from center of geometry
+            const maxRadius = Math.max(...vertices.map(v => Math.sqrt(v.x*v.x + v.y*v.y)));
+            return { vertices, maxRadius };
+        }
+
+        // Force Vertices Counter-Clockwise (Canvas coordinate system Y-down)
+        function makeCCW(vertices) {
+            let sum = 0;
+            for (let i = 0; i < vertices.length; i++) {
+                const p1 = vertices[i];
+                const p2 = vertices[(i + 1) % vertices.length];
+                sum += (p2.x - p1.x) * (p2.y + p1.y);
+            }
+            if (sum > 0) { // Clockwise in Y-down
+                vertices.reverse();
+            }
+        }
+
+        // Generate Equilateral Prism
+        function createEquilateralPrism(x, y, size) {
+            const vertices = [];
+            const r = size / Math.sqrt(3);
+            for (let i = 0; i < 3; i++) {
+                const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 3;
+                vertices.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
+            }
+            const centered = centerVertices(vertices);
+            makeCCW(centered.vertices);
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'polygon',
+                label: 'Equilateral Prism',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: centered.vertices,
+                maxRadius: centered.maxRadius,
+                refractiveIndex: 1.55,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear',
+                isMirror: false
+            };
+        }
+
+        // Generate Glass Orb (Circle)
+        function createGlassOrb(x, y, radius) {
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'circle',
+                label: 'Glass Orb',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                radius: radius,
+                maxRadius: radius,
+                refractiveIndex: 1.5,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear',
+                isMirror: false
+            };
+        }
+
+        // Generate Convex Lens
+        function createConvexLens(x, y, width, height) {
+            const vertices = [];
+            const segments = 12;
+            const halfW = width / 2;
+            const halfH = height / 2;
+            
+            // Right arc (top to bottom)
+            for (let i = 0; i <= segments; i++) {
+                const t = i / segments;
+                const ty = -halfH + t * height;
+                const tx = halfW * (1 - Math.pow(2 * t - 1, 2));
+                vertices.push({ x: tx, y: ty });
+            }
+            // Left arc (bottom to top)
+            for (let i = segments; i >= 0; i--) {
+                const t = i / segments;
+                const ty = -halfH + t * height;
+                const tx = -halfW * (1 - Math.pow(2 * t - 1, 2));
+                vertices.push({ x: tx, y: ty });
+            }
+            const centered = centerVertices(vertices);
+            makeCCW(centered.vertices);
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'polygon',
+                label: 'Convex Lens',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: centered.vertices,
+                maxRadius: centered.maxRadius,
+                refractiveIndex: 1.6,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear',
+                isMirror: false
+            };
+        }
+
+        // Generate Concave Lens
+        function createConcaveLens(x, y, width, height) {
+            const vertices = [];
+            const segments = 12;
+            const halfW = width / 2;
+            const halfH = height / 2;
+            const centerW = width * 0.35; // Center thickness
+
+            // Right inward arc (bottom to top)
+            for (let i = 0; i <= segments; i++) {
+                const t = i / segments;
+                const ty = halfH - t * height;
+                const tx = halfW - (halfW - centerW/2) * (1 - Math.pow(2 * t - 1, 2));
+                vertices.push({ x: tx, y: ty });
+            }
+            // Left inward arc (top to bottom)
+            for (let i = 0; i <= segments; i++) {
+                const t = i / segments;
+                const ty = -halfH + t * height;
+                const tx = -(halfW - (halfW - centerW/2) * (1 - Math.pow(2 * t - 1, 2)));
+                vertices.push({ x: tx, y: ty });
+            }
+            const centered = centerVertices(vertices);
+            makeCCW(centered.vertices);
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'polygon',
+                label: 'Concave Lens',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: centered.vertices,
+                maxRadius: centered.maxRadius,
+                refractiveIndex: 1.5,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear',
+                isMirror: false
+            };
+        }
+
+        // Generate Glass Block
+        function createGlassBlock(x, y, width, height) {
+            const vertices = [
+                { x: -width/2, y: -height/2 },
+                { x: -width/2, y: height/2 },
+                { x: width/2, y: height/2 },
+                { x: width/2, y: -height/2 }
+            ];
+            const centered = centerVertices(vertices);
+            makeCCW(centered.vertices);
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'polygon',
+                label: 'Glass Block',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: centered.vertices,
+                maxRadius: centered.maxRadius,
+                refractiveIndex: 1.52,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear',
+                isMirror: false
+            };
+        }
+
+        // Generate Flat Mirror
+        function createFlatMirror(x, y, length) {
+            const vertices = [
+                { x: -length/2, y: 0 },
+                { x: length/2, y: 0 }
+            ];
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'segment',
+                label: 'Flat Mirror',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: vertices,
+                maxRadius: length/2,
+                isMirror: true,
+                refractiveIndex: 1.0,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear'
+            };
+        }
+
+        // Generate Curved Mirror
+        function createCurvedMirror(x, y, radius, arcAngle) {
+            const vertices = [];
+            const segments = 16;
+            const halfArc = arcAngle / 2;
+            for (let i = 0; i <= segments; i++) {
+                const t = i / segments;
+                const angle = -halfArc + t * arcAngle;
+                const lx = radius * Math.cos(angle);
+                const ly = radius * Math.sin(angle);
+                vertices.push({ x: lx, y: ly });
+            }
+            const centered = centerVertices(vertices);
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'segment_chain',
+                label: 'Curved Mirror',
+                x, y,
+                rotation: 0,
+                scale: 1,
+                vertices: centered.vertices,
+                maxRadius: centered.maxRadius,
+                isMirror: true,
+                refractiveIndex: 1.0,
+                absorption: { ...ABSORPTION_PRESETS['Clear'] },
+                colorName: 'Clear'
+            };
+        }
+
+        // Local vertices to World vertices transformation
+        function getWorldVertices(obj) {
+            const cos = Math.cos(obj.rotation);
+            const sin = Math.sin(obj.rotation);
+            return obj.vertices.map(v => {
+                const sx = v.x * obj.scale;
+                const sy = v.y * obj.scale;
+                return {
+                    x: obj.x + (sx * cos - sy * sin),
+                    y: obj.y + (sx * sin + sy * cos)
+                };
+            });
+        }
+
+        // --- 3. Physics Core: Intersections & Optics ---
+
+        // Ray-Segment Intersection
+        function intersectRaySegment(ray, seg) {
+            const Ax = seg.p1.x;
+            const Ay = seg.p1.y;
+            const Bx = seg.p2.x;
+            const By = seg.p2.y;
+            
+            const Dx = ray.dx;
+            const Dy = ray.dy;
+            const Ox = ray.x;
+            const Oy = ray.y;
+            
+            const den = Dx * (By - Ay) - Dy * (Bx - Ax);
+            if (Math.abs(den) < 1e-8) return null;
+            
+            const t = ((Ax - Ox) * (By - Ay) - (Ay - Oy) * (Bx - Ax)) / den;
+            const u = (Dx * (Oy - Ay) - Dy * (Ox - Ax)) / den;
+            
+            if (t > EPSILON && u >= 0 && u <= 1) {
+                return { t, u };
+            }
+            return null;
+        }
+
+        // Ray-Circle Intersection
+        function intersectRayCircle(ray, circle) {
+            const worldR = circle.radius * circle.scale;
+            const Vx = ray.x - circle.x;
+            const Vy = ray.y - circle.y;
+            const h = ray.dx * Vx + ray.dy * Vy;
+            const c = Vx * Vx + Vy * Vy - worldR * worldR;
+            const disc = h * h - c;
+            
+            if (disc >= 0) {
+                const sqrtDisc = Math.sqrt(disc);
+                const t1 = -h - sqrtDisc;
+                const t2 = -h + sqrtDisc;
+                
+                if (t1 > EPSILON) {
+                    return { t: t1 };
+                } else if (t2 > EPSILON) {
+                    return { t: t2 };
+                }
+            }
+            return null;
+        }
+
+        // Trace a single wavelength ray (iterative solver)
+        function traceRay(startX, startY, startDx, startDy, baseColor, wavelengthIndex, objects, maxBounces, bordersReflective) {
+            let ray = {
+                x: startX,
+                y: startY,
+                dx: startDx,
+                dy: startDy,
+                r: baseColor.r,
+                g: baseColor.g,
+                b: baseColor.b,
+                intensity: 1.0,
+                insideObject: null
+            };
+            
+            const segments = [];
+            
+            for (let bounce = 0; bounce < maxBounces; bounce++) {
+                let closestHit = null;
+                let closestT = Infinity;
+                let hitObj = null;
+                let hitType = ''; // 'segment' | 'circle' | 'border' | 'terminate'
+                let hitNormal = null;
+                
+                // 1. Intersect against active objects
+                for (let obj of objects) {
+                    if (obj.type === 'polygon' || obj.type === 'segment') {
+                        const worldVerts = getWorldVertices(obj);
+                        const n = worldVerts.length;
+                        const limit = (obj.type === 'segment') ? 1 : n;
+                        
+                        for (let i = 0; i < limit; i++) {
+                            const p1 = worldVerts[i];
+                            const p2 = worldVerts[(i + 1) % n];
+                            
+                            const hit = intersectRaySegment(ray, { p1, p2 });
+                            if (hit && hit.t < closestT) {
+                                closestT = hit.t;
+                                closestHit = hit;
+                                hitObj = obj;
+                                hitType = 'segment';
+                                
+                                // CCW normal: (By - Ay, Ax - Bx)
+                                const nx = p2.y - p1.y;
+                                const ny = p1.x - p2.x;
+                                const len = Math.sqrt(nx*nx + ny*ny);
+                                hitNormal = { x: nx/len, y: ny/len };
+                            }
+                        }
+                    } else if (obj.type === 'segment_chain') {
+                        const worldVerts = getWorldVertices(obj);
+                        const n = worldVerts.length;
+                        for (let i = 0; i < n - 1; i++) {
+                            const p1 = worldVerts[i];
+                            const p2 = worldVerts[i + 1];
+                            
+                            const hit = intersectRaySegment(ray, { p1, p2 });
+                            if (hit && hit.t < closestT) {
+                                closestT = hit.t;
+                                closestHit = hit;
+                                hitObj = obj;
+                                hitType = 'segment';
+                                
+                                const nx = p2.y - p1.y;
+                                const ny = p1.x - p2.x;
+                                const len = Math.sqrt(nx*nx + ny*ny);
+                                hitNormal = { x: nx/len, y: ny/len };
+                            }
+                        }
+                    } else if (obj.type === 'circle') {
+                        const hit = intersectRayCircle(ray, obj);
+                        if (hit && hit.t < closestT) {
+                            closestT = hit.t;
+                            closestHit = hit;
+                            hitObj = obj;
+                            hitType = 'circle';
+                            
+                            // Normal at intersection
+                            const hitX = ray.x + hit.t * ray.dx;
+                            const hitY = ray.y + hit.t * ray.dy;
+                            const nx = hitX - obj.x;
+                            const ny = hitY - obj.y;
+                            const len = Math.sqrt(nx*nx + ny*ny);
+                            hitNormal = { x: nx/len, y: ny/len };
+                        }
+                    }
+                }
+                
+                // 2. Intersect against canvas borders
+                const borders = [
+                    { p1: { x: 0, y: 0 }, p2: { x: canvasWidth, y: 0 }, normal: { x: 0, y: 1 } }, // Top
+                    { p1: { x: canvasWidth, y: 0 }, p2: { x: canvasWidth, y: canvasHeight }, normal: { x: -1, y: 0 } }, // Right
+                    { p1: { x: canvasWidth, y: canvasHeight }, p2: { x: 0, y: canvasHeight }, normal: { x: 0, y: -1 } }, // Bottom
+                    { p1: { x: 0, y: canvasHeight }, p2: { x: 0, y: 0 }, normal: { x: 1, y: 0 } }  // Left
+                ];
+                
+                for (let b of borders) {
+                    const hit = intersectRaySegment(ray, b);
+                    if (hit && hit.t < closestT) {
+                        closestT = hit.t;
+                        closestHit = hit;
+                        hitObj = bordersReflective ? { isMirror: true, label: 'Wall' } : null;
+                        hitType = bordersReflective ? 'border' : 'terminate';
+                        hitNormal = b.normal;
+                    }
+                }
+                
+                // If no hit, ray flies into empty space
+                if (closestT === Infinity) {
+                    const endX = ray.x + ray.dx * 2000;
+                    const endY = ray.y + ray.dy * 2000;
+                    segments.push({
+                        p1: { x: ray.x, y: ray.y },
+                        p2: { x: endX, y: endY },
+                        color: { r: ray.r, g: ray.g, b: ray.b },
+                        intensity: ray.intensity
+                    });
+                    break;
+                }
+                
+                const hitX = ray.x + closestT * ray.dx;
+                const hitY = ray.y + closestT * ray.dy;
+                
+                // Keep record of current segment
+                segments.push({
+                    p1: { x: ray.x, y: ray.y },
+                    p2: { x: hitX, y: hitY },
+                    color: { r: ray.r, g: ray.g, b: ray.b },
+                    intensity: ray.intensity
+                });
+                
+                if (hitType === 'terminate') {
+                    break;
+                }
+                
+                // Apply Beer-Lambert Absorption inside a medium
+                if (ray.insideObject) {
+                    const d = closestT;
+                    const abs = ray.insideObject.absorption;
+                    ray.r *= Math.exp(-abs.r * d);
+                    ray.g *= Math.exp(-abs.g * d);
+                    ray.b *= Math.exp(-abs.b * d);
+                    
+                    ray.intensity = (ray.r + ray.g + ray.b) / 3;
+                    if (ray.intensity < 0.005) break; // Terminate dim rays
+                }
+                
+                // Handle Physics: Reflection vs Refraction
+                if (hitObj.isMirror) {
+                    // Reflection
+                    const dot = ray.dx * hitNormal.x + ray.dy * hitNormal.y;
+                    const nSign = dot < 0 ? 1 : -1;
+                    const nx = hitNormal.x * nSign;
+                    const ny = hitNormal.y * nSign;
+                    const dot2 = ray.dx * nx + ray.dy * ny;
+                    
+                    ray.dx = ray.dx - 2 * dot2 * nx;
+                    ray.dy = ray.dy - 2 * dot2 * ny;
+                    ray.x = hitX + ray.dx * EPSILON;
+                    ray.y = hitY + ray.dy * EPSILON;
+                    ray.intensity *= 0.96; // 4% energy loss on mirror bounce
+                } else {
+                    // Glass Refraction
+                    let nGlass = hitObj.refractiveIndex;
+                    
+                    // Apply Dispersion mapping
+                    if (wavelengthIndex === 0) nGlass -= globalDispersion; // Red (refracts less)
+                    if (wavelengthIndex === 2) nGlass += globalDispersion; // Blue (refracts more)
+                    nGlass = Math.max(1.002, nGlass); // Clamp
+                    
+                    const dot = ray.dx * hitNormal.x + ray.dy * hitNormal.y;
+                    let n1, n2, nx, ny;
+                    
+                    if (dot < 0) {
+                        // Entering Medium
+                        n1 = 1.0;
+                        n2 = nGlass;
+                        nx = hitNormal.x;
+                        ny = hitNormal.y;
+                        ray.insideObject = hitObj;
+                    } else {
+                        // Exiting Medium
+                        n1 = nGlass;
+                        n2 = 1.0;
+                        nx = -hitNormal.x;
+                        ny = -hitNormal.y;
+                        ray.insideObject = null;
+                    }
+                    
+                    const r = n1 / n2;
+                    const c1 = -(ray.dx * nx + ray.dy * ny);
+                    const k = 1 - r * r * (1 - c1 * c1);
+                    
+                    if (k < 0) {
+                        // Total Internal Reflection (TIR)
+                        ray.dx = ray.dx - 2 * (ray.dx * nx + ray.dy * ny) * nx;
+                        ray.dy = ray.dy - 2 * (ray.dy * nx + ray.dy * ny) * ny;
+                        if (dot < 0) ray.insideObject = null;
+                        else ray.insideObject = hitObj;
+                        ray.intensity *= 0.99;
+                    } else {
+                        // Refraction path
+                        const c2 = Math.sqrt(k);
+                        ray.dx = r * ray.dx + (r * c1 - c2) * nx;
+                        ray.dy = r * ray.dy + (r * c1 - c2) * ny;
+                        ray.intensity *= 0.98; // Minor transmission loss
+                    }
+                    
+                    // Normalize direction vector
+                    const len = Math.sqrt(ray.dx*ray.dx + ray.dy*ray.dy);
+                    ray.dx /= len;
+                    ray.dy /= len;
+                    
+                    ray.x = hitX + ray.dx * EPSILON;
+                    ray.y = hitY + ray.dy * EPSILON;
+                }
+            }
+            
+            return segments;
+        }
+
+        // Trace all rays emitted from light source
+        function castRays() {
+            const segmentsList = [];
+            const count = rayCountSetting;
+            const startX = lightSource.x;
+            const startY = lightSource.y;
+            const angle = lightSource.angle;
+
+            if (lightType === 'point') {
+                for (let i = 0; i < count; i++) {
+                    const rayAngle = (i / count) * Math.PI * 2;
+                    const dx = Math.cos(rayAngle);
+                    const dy = Math.sin(rayAngle);
+                    
+                    // Spawn RGB channels
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:1, g:0, b:0}, 0, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:0, g:1, b:0}, 1, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:0, g:0, b:1}, 2, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                }
+            } else if (lightType === 'cone') {
+                const spread = (coneAngleSetting * Math.PI) / 180;
+                for (let i = 0; i < count; i++) {
+                    const offset = count > 1 ? (i / (count - 1) - 0.5) * spread : 0;
+                    const rayAngle = angle + offset;
+                    const dx = Math.cos(rayAngle);
+                    const dy = Math.sin(rayAngle);
+                    
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:1, g:0, b:0}, 0, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:0, g:1, b:0}, 1, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(startX, startY, dx, dy, {r:0, g:0, b:1}, 2, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                }
+            } else if (lightType === 'laser') {
+                const width = coneAngleSetting; // Using slider value as pixel width
+                const perpAngle = angle + Math.PI / 2;
+                const px = Math.cos(perpAngle);
+                const py = Math.sin(perpAngle);
+                
+                const dx = Math.cos(angle);
+                const dy = Math.sin(angle);
+                
+                for (let i = 0; i < count; i++) {
+                    const offset = count > 1 ? (i / (count - 1) - 0.5) * width : 0;
+                    const rx = startX + px * offset;
+                    const ry = startY + py * offset;
+                    
+                    segmentsList.push(...traceRay(rx, ry, dx, dy, {r:1, g:0, b:0}, 0, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(rx, ry, dx, dy, {r:0, g:1, b:0}, 1, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                    segmentsList.push(...traceRay(rx, ry, dx, dy, {r:0, g:0, b:1}, 2, sceneObjects, MAX_BOUNCES, reflectiveBorders));
+                }
+            }
+            return segmentsList;
+        }
+
+        // --- 4. Interactive Scene Presets ---
+
+        function loadPreset(name) {
+            sceneObjects = [];
+            selectedObject = null;
+            hideInspector();
+
+            const cx = canvasWidth / 2;
+            const cy = canvasHeight / 2;
+
+            if (name === 'rainbow') {
+                lightType = 'laser';
+                rayCountSetting = 180;
+                globalDispersion = 0.055;
+                coneAngleSetting = 10; // Thin beam
+                globalBrightness = 1.6;
+                reflectiveBorders = false;
+                
+                lightSource.x = cx - 250;
+                lightSource.y = cy + 120;
+                lightSource.angle = -Math.PI / 6; // Points up-right
+                
+                // Equilateral Prism in center
+                const prism = createEquilateralPrism(cx - 30, cy, 140);
+                prism.refractiveIndex = 1.62;
+                sceneObjects.push(prism);
+                
+                // Convex lens to capture rainbow and refocus
+                const lens = createConvexLens(cx + 180, cy - 20, 50, 160);
+                lens.refractiveIndex = 1.55;
+                sceneObjects.push(lens);
+
+                // Add indicator text or helper shapes
+                document.getElementById('preset-rainbow').classList.add('active');
+            } 
+            else if (name === 'focus') {
+                lightType = 'laser';
+                rayCountSetting = 120;
+                globalDispersion = 0.00; // Minimal dispersion to see focus
+                coneAngleSetting = 180; // Broad collimated beam
+                globalBrightness = 1.2;
+                reflectiveBorders = false;
+                
+                lightSource.x = cx - 300;
+                lightSource.y = cy;
+                lightSource.angle = 0; // Points right
+                
+                // Double Convex lens in center
+                const lens = createConvexLens(cx - 40, cy, 60, 200);
+                lens.refractiveIndex = 1.58;
+                sceneObjects.push(lens);
+                
+                // Double Concave lens downstream to collimate again
+                const concave = createConcaveLens(cx + 180, cy, 50, 200);
+                concave.refractiveIndex = 1.58;
+                sceneObjects.push(concave);
+            } 
+            else if (name === 'box') {
+                lightType = 'point';
+                rayCountSetting = 160;
+                globalDispersion = 0.02;
+                globalBrightness = 1.8;
+                reflectiveBorders = true;
+                
+                lightSource.x = cx;
+                lightSource.y = cy - 20;
+                
+                // Mirrors lining walls or diagonal mirrors creating chaos
+                sceneObjects.push(createFlatMirror(cx - 200, cy - 150, 150));
+                sceneObjects[0].rotation = Math.PI / 4;
+                
+                sceneObjects.push(createFlatMirror(cx + 200, cy - 150, 150));
+                sceneObjects[1].rotation = -Math.PI / 4;
+
+                sceneObjects.push(createFlatMirror(cx - 200, cy + 150, 150));
+                sceneObjects[2].rotation = -Math.PI / 4;
+
+                sceneObjects.push(createFlatMirror(cx + 200, cy + 150, 150));
+                sceneObjects[3].rotation = Math.PI / 4;
+                
+                // Glass block in center to refract reflections
+                const block = createGlassBlock(cx, cy, 90, 90);
+                block.refractiveIndex = 1.65;
+                sceneObjects.push(block);
+            } 
+            else if (name === 'chaos') {
+                lightType = 'cone';
+                rayCountSetting = 200;
+                coneAngleSetting = 60;
+                globalDispersion = 0.04;
+                globalBrightness = 1.5;
+                reflectiveBorders = false;
+                
+                lightSource.x = 100;
+                lightSource.y = 100;
+                lightSource.angle = Math.PI / 4; // Points down-right
+                
+                // Let's add multiple glass blocks of different refractive properties and colors
+                const o1 = createGlassOrb(cx - 150, cy - 120, 60);
+                o1.refractiveIndex = 1.8;
+                o1.colorName = 'Red';
+                o1.absorption = { ...ABSORPTION_PRESETS['Red'] };
+                sceneObjects.push(o1);
+
+                const o2 = createGlassOrb(cx - 150, cy + 120, 60);
+                o2.refractiveIndex = 1.5;
+                o2.colorName = 'Blue';
+                o2.absorption = { ...ABSORPTION_PRESETS['Blue'] };
+                sceneObjects.push(o2);
+                
+                // Prism
+                const p1 = createEquilateralPrism(cx + 100, cy - 100, 100);
+                p1.refractiveIndex = 1.65;
+                p1.colorName = 'Yellow';
+                p1.absorption = { ...ABSORPTION_PRESETS['Yellow'] };
+                sceneObjects.push(p1);
+
+                // Curved Mirror
+                const cm = createCurvedMirror(cx + 120, cy + 120, 100, Math.PI * 0.7);
+                cm.rotation = Math.PI + Math.PI/4;
+                sceneObjects.push(cm);
+
+                // Flat Mirror
+                const fm = createFlatMirror(cx + 250, cy - 200, 100);
+                fm.rotation = Math.PI / 3;
+                sceneObjects.push(fm);
+            }
+
+            syncControlsToState();
+        }
+
+        // --- 5. Interactive UI Syncing ---
+
+        function syncControlsToState() {
+            // Update Active buttons
+            document.querySelectorAll('[id^="preset-"]').forEach(btn => btn.classList.remove('active'));
+            if (document.getElementById(`preset-rainbow`)) {
+                // Determine active preset based on current settings
+            }
+
+            document.querySelectorAll('[id^="light-"]').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`light-${lightType}`).classList.add('active');
+
+            // Sliders
+            document.getElementById('slider-ray-count').value = rayCountSetting;
+            document.getElementById('val-ray-count').textContent = rayCountSetting;
+
+            document.getElementById('slider-dispersion').value = globalDispersion;
+            document.getElementById('val-dispersion').textContent = globalDispersion.toFixed(3);
+
+            document.getElementById('slider-brightness').value = globalBrightness;
+            document.getElementById('val-brightness').textContent = globalBrightness.toFixed(1) + 'x';
+
+            document.getElementById('toggle-walls').checked = reflectiveBorders;
+            document.getElementById('toggle-animate').checked = isAnimated;
+
+            document.getElementById('slider-dust').value = dustDensity;
+            document.getElementById('val-dust').textContent = dustDensity.toFixed(2);
+
+            // Cone Angle visibility
+            const coneAngleGroup = document.getElementById('cone-angle-group');
+            const sliderCone = document.getElementById('slider-cone-angle');
+            const labelCone = document.getElementById('val-cone-angle');
+            
+            if (lightType === 'point') {
+                coneAngleGroup.style.display = 'none';
+            } else if (lightType === 'cone') {
+                coneAngleGroup.style.display = 'flex';
+                sliderCone.min = 5;
+                sliderCone.max = 180;
+                sliderCone.value = coneAngleSetting;
+                labelCone.textContent = coneAngleSetting + '°';
+            } else if (lightType === 'laser') {
+                coneAngleGroup.style.display = 'flex';
+                sliderCone.min = 10;
+                sliderCone.max = 300;
+                // Keep laser width clamped
+                if (coneAngleSetting > 300) coneAngleSetting = 100;
+                sliderCone.value = coneAngleSetting;
+                labelCone.textContent = coneAngleSetting + ' px';
+            }
+        }
+
+        function showInspector(obj) {
+            selectedObject = obj;
+            const panel = document.getElementById('inspector-panel');
+            panel.classList.add('active');
+            
+            document.getElementById('inspector-label').textContent = obj.label;
+            
+            const indexSlider = document.getElementById('slider-insp-refraction');
+            const indexVal = document.getElementById('val-insp-refraction');
+            indexSlider.value = obj.refractiveIndex;
+            indexVal.textContent = obj.refractiveIndex.toFixed(2);
+            
+            const colorSelect = document.getElementById('select-insp-color');
+            colorSelect.value = obj.colorName || 'Clear';
+
+            const mirrorToggle = document.getElementById('toggle-insp-mirror');
+            mirrorToggle.checked = obj.isMirror;
+
+            // Show/Hide inputs based on Mirror Type
+            const refractionGroup = document.getElementById('inspector-refraction-group');
+            const colorGroup = document.getElementById('inspector-color-group');
+            if (obj.isMirror) {
+                refractionGroup.style.display = 'none';
+                colorGroup.style.display = 'none';
+            } else {
+                refractionGroup.style.display = 'flex';
+                colorGroup.style.display = 'flex';
+            }
+        }
+
+        function hideInspector() {
+            selectedObject = null;
+            document.getElementById('inspector-panel').classList.remove('active');
+        }
+
+        // --- 6. Event Listeners ---
+
+        // Resize Canvas
+        function resize() {
+            const container = document.getElementById('canvas-container');
+            canvasWidth = container.clientWidth;
+            canvasHeight = container.clientHeight;
+            canvas.width = canvasWidth * window.devicePixelRatio;
+            canvas.height = canvasHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        // Initialize Speck fields
+        function initDust() {
+            dustParticles.length = 0;
+            const count = 75;
+            for (let i = 0; i < count; i++) {
+                dustParticles.push({
+                    x: Math.random() * canvasWidth,
+                    y: Math.random() * canvasHeight,
+                    vx: (Math.random() - 0.5) * 0.25,
+                    vy: (Math.random() - 0.5) * 0.25,
+                    size: Math.random() * 2 + 1,
+                    baseAlpha: Math.random() * 0.4 + 0.1,
+                    illumination: 0.0
+                });
+            }
+        }
+
+        // Mouse Point inside Circle
+        function pointInCircle(px, py, circle) {
+            const worldR = circle.radius * circle.scale;
+            const dx = px - circle.x;
+            const dy = py - circle.y;
+            return dx*dx + dy*dy <= worldR*worldR;
+        }
+
+        // Point Inside general polygon
+        function pointInPolygon(px, py, vertices) {
+            let inside = false;
+            for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+                const xi = vertices[i].x, yi = vertices[i].y;
+                const xj = vertices[j].x, yj = vertices[j].y;
+                
+                const intersect = ((yi > py) !== (yj > py))
+                    && (px < (xj - xi) * (py - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        // Point inside Segment Chain or Segment Body (Check proximity to vertices/lines)
+        function pointNearSegmentChain(px, py, obj) {
+            const worldVerts = getWorldVertices(obj);
+            const limit = obj.type === 'segment' ? 1 : worldVerts.length - 1;
+            for (let i = 0; i < limit; i++) {
+                const p1 = worldVerts[i];
+                const p2 = worldVerts[i+1] || worldVerts[0];
+                const d = distToSegment({x: px, y: py}, p1, p2);
+                if (d < 12) return true;
+            }
+            return false;
+        }
+
+        // Distance from point to segment helper
+        function distToSegment(p, a, b) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const lenSq = dx * dx + dy * dy;
+            if (lenSq === 0) return Math.sqrt((p.x - a.x)**2 + (p.y - a.y)**2);
+            
+            let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+            t = Math.max(0, Math.min(1, t));
+            
+            const projX = a.x + t * dx;
+            const projY = a.y + t * dy;
+            
+            const rx = p.x - projX;
+            const ry = p.y - projY;
+            return Math.sqrt(rx * rx + ry * ry);
+        }
+
+        // Mouse Down Handler
+        function onMouseDown(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            // 1. Check if clicking on Light Source center
+            const dLight = Math.sqrt((mx - lightSource.x)**2 + (my - lightSource.y)**2);
+            if (dLight < lightSource.radius + 5) {
+                isDraggingLight = true;
+                return;
+            }
+
+            // 2. Check if clicking on Light Source aim handle
+            if (lightType !== 'point') {
+                const ax = lightSource.x + Math.cos(lightSource.angle) * lightSource.targetDistance;
+                const ay = lightSource.y + Math.sin(lightSource.angle) * lightSource.targetDistance;
+                const dAim = Math.sqrt((mx - ax)**2 + (my - ay)**2);
+                if (dAim < 10) {
+                    isAimingLight = true;
+                    return;
+                }
+            }
+
+            // 3. Check if clicking on handle tools of SELECTED object
+            if (selectedObject) {
+                const worldVerts = selectedObject.type === 'circle' ? [] : getWorldVertices(selectedObject);
+                const maxRad = selectedObject.type === 'circle' ? selectedObject.radius * selectedObject.scale : selectedObject.maxRadius * selectedObject.scale;
+                
+                // Rotation Handle position (straight above center)
+                const rx = selectedObject.x + (maxRad + 30) * Math.sin(selectedObject.rotation);
+                const ry = selectedObject.y - (maxRad + 30) * Math.cos(selectedObject.rotation);
+                const dRot = Math.sqrt((mx - rx)**2 + (my - ry)**2);
+                if (dRot < 8) {
+                    isRotatingObject = true;
+                    initialRotation = selectedObject.rotation;
+                    initialMouseAngle = Math.atan2(my - selectedObject.y, mx - selectedObject.x);
+                    return;
+                }
+
+                // Scale Handle position (straight right of center)
+                const sx = selectedObject.x + (maxRad + 30) * Math.cos(selectedObject.rotation);
+                const sy = selectedObject.y + (maxRad + 30) * Math.sin(selectedObject.rotation);
+                const dScale = Math.sqrt((mx - sx)**2 + (my - sy)**2);
+                if (dScale < 8) {
+                    isScalingObject = true;
+                    initialScale = selectedObject.scale;
+                    initialMouseDist = Math.sqrt((mx - selectedObject.x)**2 + (my - selectedObject.y)**2);
+                    return;
+                }
+            }
+
+            // 4. Check if clicking inside any object body to select/drag it
+            for (let i = sceneObjects.length - 1; i >= 0; i--) {
+                const obj = sceneObjects[i];
+                let hit = false;
+                
+                if (obj.type === 'circle') {
+                    hit = pointInCircle(mx, my, obj);
+                } else if (obj.type === 'polygon') {
+                    hit = pointInPolygon(mx, my, getWorldVertices(obj));
+                } else if (obj.type === 'segment' || obj.type === 'segment_chain') {
+                    hit = pointNearSegmentChain(mx, my, obj);
+                }
+
+                if (hit) {
+                    selectedObject = obj;
+                    isDraggingObject = true;
+                    dragOffset.x = mx - obj.x;
+                    dragOffset.y = my - obj.y;
+                    showInspector(obj);
+                    return;
+                }
+            }
+
+            // Clicked empty background
+            hideInspector();
+        }
+
+        // Mouse Move Handler
+        function onMouseMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            if (isDraggingLight) {
+                // Clamp to canvas borders
+                lightSource.x = Math.max(lightSource.radius, Math.min(canvasWidth - lightSource.radius, mx));
+                lightSource.y = Math.max(lightSource.radius, Math.min(canvasHeight - lightSource.radius, my));
+            } 
+            else if (isAimingLight) {
+                // Update light orientation angle
+                lightSource.angle = Math.atan2(my - lightSource.y, mx - lightSource.x);
+            } 
+            else if (isDraggingObject && selectedObject) {
+                selectedObject.x = Math.max(0, Math.min(canvasWidth, mx - dragOffset.x));
+                selectedObject.y = Math.max(0, Math.min(canvasHeight, my - dragOffset.y));
+            } 
+            else if (isRotatingObject && selectedObject) {
+                const angle = Math.atan2(my - selectedObject.y, mx - selectedObject.x);
+                selectedObject.rotation = initialRotation + (angle - initialMouseAngle);
+            } 
+            else if (isScalingObject && selectedObject) {
+                const dist = Math.sqrt((mx - selectedObject.x)**2 + (my - selectedObject.y)**2);
+                const maxRad = selectedObject.type === 'circle' ? selectedObject.radius : selectedObject.maxRadius;
+                // Calculate scale
+                const scaleVal = (dist - 30) / maxRad;
+                selectedObject.scale = Math.max(0.25, Math.min(5.0, scaleVal));
+            }
+        }
+
+        // Mouse Up Handler
+        function onMouseUp() {
+            isDraggingLight = false;
+            isAimingLight = false;
+            isDraggingObject = false;
+            isRotatingObject = false;
+            isScalingObject = false;
+        }
+
+        // GUI Listeners setup
+        function setupEventListeners() {
+            // Presets
+            document.getElementById('preset-rainbow').onclick = () => { loadPreset('rainbow'); setActivePresetBtn('preset-rainbow'); };
+            document.getElementById('preset-focus').onclick = () => { loadPreset('focus'); setActivePresetBtn('preset-focus'); };
+            document.getElementById('preset-box').onclick = () => { loadPreset('box'); setActivePresetBtn('preset-box'); };
+            document.getElementById('preset-chaos').onclick = () => { loadPreset('chaos'); setActivePresetBtn('preset-chaos'); };
+
+            function setActivePresetBtn(id) {
+                document.querySelectorAll('[id^="preset-"]').forEach(btn => btn.classList.remove('active'));
+                document.getElementById(id).classList.add('active');
+            }
+
+            // Light types
+            document.getElementById('light-point').onclick = () => { lightType = 'point'; syncControlsToState(); };
+            document.getElementById('light-cone').onclick = () => { lightType = 'cone'; syncControlsToState(); };
+            document.getElementById('light-laser').onclick = () => { lightType = 'laser'; syncControlsToState(); };
+
+            // Light Sliders
+            document.getElementById('slider-ray-count').oninput = (e) => {
+                rayCountSetting = parseInt(e.target.value);
+                document.getElementById('val-ray-count').textContent = rayCountSetting;
+            };
+            document.getElementById('slider-cone-angle').oninput = (e) => {
+                coneAngleSetting = parseInt(e.target.value);
+                document.getElementById('val-cone-angle').textContent = coneAngleSetting + (lightType === 'cone' ? '°' : ' px');
+            };
+            document.getElementById('slider-dispersion').oninput = (e) => {
+                globalDispersion = parseFloat(e.target.value);
+                document.getElementById('val-dispersion').textContent = globalDispersion.toFixed(3);
+            };
+            document.getElementById('slider-brightness').oninput = (e) => {
+                globalBrightness = parseFloat(e.target.value);
+                document.getElementById('val-brightness').textContent = globalBrightness.toFixed(1) + 'x';
+            };
+
+            // Env Toggles
+            document.getElementById('toggle-walls').onchange = (e) => {
+                reflectiveBorders = e.target.checked;
+            };
+            document.getElementById('toggle-animate').onchange = (e) => {
+                isAnimated = e.target.checked;
+            };
+            document.getElementById('slider-dust').oninput = (e) => {
+                dustDensity = parseFloat(e.target.value);
+                document.getElementById('val-dust').textContent = dustDensity.toFixed(2);
+            };
+
+            // Spawn Spawners
+            document.getElementById('add-prism').onclick = () => {
+                sceneObjects.push(createEquilateralPrism(canvasWidth/2, canvasHeight/2, 110));
+            };
+            document.getElementById('add-orb').onclick = () => {
+                sceneObjects.push(createGlassOrb(canvasWidth/2, canvasHeight/2, 60));
+            };
+            document.getElementById('add-convex').onclick = () => {
+                sceneObjects.push(createConvexLens(canvasWidth/2, canvasHeight/2, 50, 160));
+            };
+            document.getElementById('add-concave').onclick = () => {
+                sceneObjects.push(createConcaveLens(canvasWidth/2, canvasHeight/2, 50, 160));
+            };
+            document.getElementById('add-block').onclick = () => {
+                sceneObjects.push(createGlassBlock(canvasWidth/2, canvasHeight/2, 100, 70));
+            };
+            document.getElementById('add-mirror').onclick = () => {
+                sceneObjects.push(createFlatMirror(canvasWidth/2, canvasHeight/2, 150));
+            };
+            document.getElementById('add-curved-mirror').onclick = () => {
+                sceneObjects.push(createCurvedMirror(canvasWidth/2, canvasHeight/2, 110, Math.PI * 0.7));
+            };
+            document.getElementById('clear-scene').onclick = () => {
+                sceneObjects = [];
+                hideInspector();
+            };
+
+            // Inspector inputs
+            document.getElementById('slider-insp-refraction').oninput = (e) => {
+                if (selectedObject) {
+                    selectedObject.refractiveIndex = parseFloat(e.target.value);
+                    document.getElementById('val-insp-refraction').textContent = selectedObject.refractiveIndex.toFixed(2);
+                }
+            };
+            document.getElementById('select-insp-color').onchange = (e) => {
+                if (selectedObject) {
+                    selectedObject.colorName = e.target.value;
+                    selectedObject.absorption = { ...ABSORPTION_PRESETS[e.target.value] };
+                }
+            };
+            document.getElementById('toggle-insp-mirror').onchange = (e) => {
+                if (selectedObject) {
+                    selectedObject.isMirror = e.target.checked;
+                    showInspector(selectedObject); // refresh fields
+                }
+            };
+            document.getElementById('btn-insp-delete').onclick = () => {
+                if (selectedObject) {
+                    sceneObjects = sceneObjects.filter(o => o.id !== selectedObject.id);
+                    hideInspector();
+                }
+            };
+
+            // Mouse Events on Canvas
+            canvas.addEventListener('mousedown', onMouseDown);
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('mouseup', onMouseUp);
+
+            // Help Trigger dialog
+            const helpBtn = document.getElementById('help-btn');
+            const helpClose = document.getElementById('help-close-btn');
+            const helpDialog = document.getElementById('help-dialog');
+            const overlay = document.getElementById('dialog-overlay');
+
+            helpBtn.onclick = () => {
+                helpDialog.classList.add('active');
+                overlay.classList.add('active');
+            };
+            helpClose.onclick = () => {
+                helpDialog.classList.remove('active');
+                overlay.classList.remove('active');
+            };
+            overlay.onclick = () => {
+                helpDialog.classList.remove('active');
+                overlay.classList.remove('active');
+            };
+
+            // Touch events mapping to mouse events for tablet support
+            canvas.addEventListener('touchstart', (e) => {
+                const t = e.touches[0];
+                const mouseEvent = new MouseEvent('mousedown', {
+                    clientX: t.clientX,
+                    clientY: t.clientY
+                });
+                canvas.dispatchEvent(mouseEvent);
+            });
+            window.addEventListener('touchmove', (e) => {
+                if (isDraggingLight || isAimingLight || isDraggingObject || isRotatingObject || isScalingObject) {
+                    const t = e.touches[0];
+                    const mouseEvent = new MouseEvent('mousemove', {
+                        clientX: t.clientX,
+                        clientY: t.clientY
+                    });
+                    window.dispatchEvent(mouseEvent);
+                }
+            });
+            window.addEventListener('touchend', () => {
+                onMouseUp();
+            });
+        }
+
+        // --- 7. Rendering pipeline ---
+
+        function drawScene() {
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+            // 1. Draw Volumetric Atmospheric Dust Particles
+            ctx.globalCompositeOperation = 'screen';
+            for (let p of dustParticles) {
+                const alpha = p.baseAlpha * (0.04 + p.illumination * 0.96) * dustDensity;
+                if (alpha < 0.005) continue;
+                
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * (1.0 + p.illumination * 0.75), 0, 2 * Math.PI);
+                ctx.fillStyle = `rgba(220, 230, 255, ${alpha})`;
+                ctx.fill();
+            }
+
+            // 2. Draw Rays (Additive Blending)
+            for (let seg of allRaySegments) {
+                const r = Math.floor(seg.color.r * 255);
+                const g = Math.floor(seg.color.g * 255);
+                const b = Math.floor(seg.color.b * 255);
+                
+                const alpha = seg.intensity * globalBrightness * 0.16;
+                if (alpha < 0.002) continue;
+
+                // Core Light beam
+                ctx.beginPath();
+                ctx.moveTo(seg.p1.x, seg.p1.y);
+                ctx.lineTo(seg.p2.x, seg.p2.y);
+                ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                ctx.lineWidth = 1.3;
+                ctx.stroke();
+
+                // Scattering ambient glow
+                if (showGlow) {
+                    ctx.beginPath();
+                    ctx.moveTo(seg.p1.x, seg.p1.y);
+                    ctx.lineTo(seg.p2.x, seg.p2.y);
+                    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.25})`;
+                    ctx.lineWidth = 4.5;
+                    ctx.stroke();
+                }
+            }
+
+            // 3. Draw Scene Objects (Normal alpha blending overlay)
+            ctx.globalCompositeOperation = 'source-over';
+            for (let obj of sceneObjects) {
+                const isSelected = (selectedObject && selectedObject.id === obj.id);
+                
+                if (obj.isMirror) {
+                    // Draw mirror segment (neon cyan outline, hatched back)
+                    const worldVerts = getWorldVertices(obj);
+                    
+                    // Shadow effect
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = 'rgba(0, 242, 254, 0.4)';
+                    
+                    ctx.beginPath();
+                    if (obj.type === 'segment') {
+                        ctx.moveTo(worldVerts[0].x, worldVerts[0].y);
+                        ctx.lineTo(worldVerts[1].x, worldVerts[1].y);
+                    } else if (obj.type === 'segment_chain') {
+                        ctx.moveTo(worldVerts[0].x, worldVerts[0].y);
+                        for (let k = 1; k < worldVerts.length; k++) {
+                            ctx.lineTo(worldVerts[k].x, worldVerts[k].y);
+                        }
+                    }
+                    ctx.strokeStyle = '#00f2fe';
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                    
+                    // Reset shadow
+                    ctx.shadowBlur = 0;
+
+                    // Draw hatched backing for structural look
+                    ctx.beginPath();
+                    const limit = obj.type === 'segment' ? 1 : worldVerts.length - 1;
+                    for (let i = 0; i < limit; i++) {
+                        const p1 = worldVerts[i];
+                        const p2 = worldVerts[i+1] || worldVerts[0];
+                        
+                        const dx = p2.x - p1.x;
+                        const dy = p2.y - p1.y;
+                        const len = Math.sqrt(dx*dx + dy*dy);
+                        const numHatches = Math.floor(len / 10);
+                        
+                        // Normal pointing to one side
+                        const nx = -dy / len;
+                        const ny = dx / len;
+                        
+                        for (let j = 0; j <= numHatches; j++) {
+                            const t = j / numHatches;
+                            const hx = p1.x + dx * t;
+                            const hy = p1.y + dy * t;
+                            ctx.moveTo(hx, hy);
+                            ctx.lineTo(hx + nx * 6 - ny * 6, hy + ny * 6 + nx * 6);
+                        }
+                    }
+                    ctx.strokeStyle = 'rgba(0, 242, 254, 0.35)';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                } else {
+                    // Glass Refraction body
+                    ctx.beginPath();
+                    
+                    // Set color fill based on color presets
+                    let fillStyle = 'rgba(0, 242, 254, 0.06)';
+                    let strokeStyle = 'rgba(0, 242, 254, 0.45)';
+                    if (obj.colorName === 'Red') { fillStyle = 'rgba(255, 60, 60, 0.08)'; strokeStyle = 'rgba(255, 60, 60, 0.6)'; }
+                    if (obj.colorName === 'Green') { fillStyle = 'rgba(60, 255, 60, 0.08)'; strokeStyle = 'rgba(60, 255, 60, 0.6)'; }
+                    if (obj.colorName === 'Blue') { fillStyle = 'rgba(60, 100, 255, 0.08)'; strokeStyle = 'rgba(60, 100, 255, 0.6)'; }
+                    if (obj.colorName === 'Yellow') { fillStyle = 'rgba(255, 230, 60, 0.08)'; strokeStyle = 'rgba(255, 230, 60, 0.6)'; }
+                    if (obj.colorName === 'Cyan') { fillStyle = 'rgba(60, 255, 255, 0.08)'; strokeStyle = 'rgba(60, 255, 255, 0.6)'; }
+                    if (obj.colorName === 'Magenta') { fillStyle = 'rgba(255, 60, 255, 0.08)'; strokeStyle = 'rgba(255, 60, 255, 0.6)'; }
+
+                    if (obj.type === 'circle') {
+                        const worldR = obj.radius * obj.scale;
+                        ctx.arc(obj.x, obj.y, worldR, 0, 2 * Math.PI);
+                    } else if (obj.type === 'polygon') {
+                        const worldVerts = getWorldVertices(obj);
+                        ctx.moveTo(worldVerts[0].x, worldVerts[0].y);
+                        for (let k = 1; k < worldVerts.length; k++) {
+                            ctx.lineTo(worldVerts[k].x, worldVerts[k].y);
+                        }
+                        ctx.closePath();
+                    }
+                    
+                    ctx.fillStyle = fillStyle;
+                    ctx.fill();
+                    
+                    ctx.strokeStyle = strokeStyle;
+                    ctx.lineWidth = isSelected ? 2.5 : 1.5;
+                    ctx.stroke();
+
+                    // Print glass refractive index label in center
+                    ctx.fillStyle = strokeStyle;
+                    ctx.font = '9px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`n=${obj.refractiveIndex.toFixed(2)}`, obj.x, obj.y);
+                }
+
+                // Render Selected handles (Translate, Rotate, Scale)
+                if (isSelected) {
+                    const maxRad = obj.type === 'circle' ? obj.radius * obj.scale : obj.maxRadius * obj.scale;
+
+                    // Rotation Handle (Circle with stem)
+                    const rx = obj.x + (maxRad + 30) * Math.sin(obj.rotation);
+                    const ry = obj.y - (maxRad + 30) * Math.cos(obj.rotation);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(obj.x, obj.y);
+                    ctx.lineTo(rx, ry);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                    ctx.lineWidth = 1.0;
+                    ctx.setLineDash([3, 3]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.beginPath();
+                    ctx.arc(rx, ry, 6, 0, 2 * Math.PI);
+                    ctx.fillStyle = '#9d4edd';
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 1.5;
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Scale Handle (Square at right axis)
+                    const sx = obj.x + (maxRad + 30) * Math.cos(obj.rotation);
+                    const sy = obj.y + (maxRad + 30) * Math.sin(obj.rotation);
+
+                    ctx.beginPath();
+                    ctx.moveTo(obj.x, obj.y);
+                    ctx.lineTo(sx, sy);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                    ctx.lineWidth = 1.0;
+                    ctx.setLineDash([3, 3]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = '#00f2fe';
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 1.5;
+                    ctx.fillRect(sx - 5, sy - 5, 10, 10);
+                    ctx.strokeRect(sx - 5, sy - 5, 10, 10);
+
+                    // Selected boundary highlight ring
+                    ctx.beginPath();
+                    if (obj.type === 'circle') {
+                        ctx.arc(obj.x, obj.y, maxRad + 5, 0, 2 * Math.PI);
+                    } else {
+                        const worldVerts = getWorldVertices(obj);
+                        ctx.moveTo(worldVerts[0].x, worldVerts[0].y);
+                        for (let k = 1; k < worldVerts.length; k++) {
+                            ctx.lineTo(worldVerts[k].x, worldVerts[k].y);
+                        }
+                        if (obj.type !== 'segment_chain') ctx.closePath();
+                    }
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([4, 4]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            // 4. Draw Light Source Bulb
+            ctx.beginPath();
+            ctx.arc(lightSource.x, lightSource.y, lightSource.radius, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#ffffff';
+            ctx.fill();
+            ctx.shadowBlur = 0; // reset
+
+            // Light targeting arrow/stem (cone/laser)
+            if (lightType !== 'point') {
+                const ax = lightSource.x + Math.cos(lightSource.angle) * lightSource.targetDistance;
+                const ay = lightSource.y + Math.sin(lightSource.angle) * lightSource.targetDistance;
+                
+                ctx.beginPath();
+                ctx.moveTo(lightSource.x, lightSource.y);
+                ctx.lineTo(ax, ay);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Arrow head
+                const arrowSize = 8;
+                const angle = lightSource.angle;
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(ax - arrowSize * Math.cos(angle - Math.PI/6), ay - arrowSize * Math.sin(angle - Math.PI/6));
+                ctx.lineTo(ax - arrowSize * Math.cos(angle + Math.PI/6), ay - arrowSize * Math.sin(angle + Math.PI/6));
+                ctx.closePath();
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+            }
+        }
+
+        // --- 8. Simulation Main Loop ---
+
+        function updateSimulation(time) {
+            // Calculate FPS
+            const delta = time - lastTime;
+            lastTime = time;
+            
+            fpsInterval += delta;
+            if (fpsInterval > 500) {
+                fps = Math.round(1000 / delta);
+                document.getElementById('ind-fps').textContent = fps;
+                fpsInterval = 0;
+            }
+
+            // Animate light if checked (Bouncing around the room)
+            if (isAnimated && !isDraggingLight && !isAimingLight) {
+                if (!lightSource.vx) {
+                    lightSource.vx = 1.5;
+                    lightSource.vy = 1.0;
+                }
+                lightSource.x += lightSource.vx;
+                lightSource.y += lightSource.vy;
+
+                // Bounce boundaries
+                if (lightSource.x < 30 || lightSource.x > canvasWidth - 30) {
+                    lightSource.vx *= -1;
+                    lightSource.x = Math.max(30, Math.min(canvasWidth - 30, lightSource.x));
+                }
+                if (lightSource.y < 30 || lightSource.y > canvasHeight - 30) {
+                    lightSource.vy *= -1;
+                    lightSource.y = Math.max(30, Math.min(canvasHeight - 30, lightSource.y));
+                }
+                
+                // Slow rotation sweep for aesthetic effect
+                lightSource.angle += 0.004;
+            }
+
+            // Update drifting dust particles
+            for (let p of dustParticles) {
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                // Wrap around canvas edges
+                if (p.x < 0) p.x = canvasWidth;
+                if (p.x > canvasWidth) p.x = 0;
+                if (p.y < 0) p.y = canvasHeight;
+                if (p.y > canvasHeight) p.y = 0;
+            }
+
+            // 1. Cast Rays to build segments
+            allRaySegments = castRays();
+
+            // 2. Volumetric Dust lighting solver (Optimized query limit)
+            const step = Math.max(1, Math.floor(allRaySegments.length / 75));
+            for (let p of dustParticles) {
+                let maxIllum = 0.0;
+                for (let i = 0; i < allRaySegments.length; i += step) {
+                    const seg = allRaySegments[i];
+                    const dist = distToSegment(p, seg.p1, seg.p2);
+                    if (dist < 35) {
+                        const rawIntensity = seg.intensity * (1.0 - dist / 35);
+                        if (rawIntensity > maxIllum) {
+                            maxIllum = rawIntensity;
+                        }
+                    }
+                }
+                // Temporal smoothing to avoid particle blinking
+                p.illumination = p.illumination * 0.88 + maxIllum * 0.12;
+            }
+
+            // Update Top Bar indicators
+            document.getElementById('ind-rays').textContent = rayCountSetting;
+            document.getElementById('ind-segments').textContent = allRaySegments.length;
+
+            // Render
+            drawScene();
+
+            requestAnimationFrame(updateSimulation);
+        }
+
+        // Initialize simulation
+        window.addEventListener('load', () => {
+            resize();
+            initDust();
+            setupEventListeners();
+            loadPreset('rainbow');
+            
+            // Start Animation Loop
+            requestAnimationFrame(updateSimulation);
+        });
+
+        // Resize on viewport updates
+        window.addEventListener('resize', () => {
+            resize();
+            initDust(); // Re-init speck field for new dimensions
+        });
+
+    </script>
+</body>
+</html>
